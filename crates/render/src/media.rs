@@ -70,8 +70,9 @@ pub fn decode_pixmap(bytes: &[u8]) -> Option<Pixmap> {
     // The shared probe also charges what the decoder holds beside its output (#3644).
     if !wordcraft_geom::picture::probe(bytes).is_ok_and(|p| p.fits(wordcraft_geom::MAX_DECODED_BYTES)) {
         // Lusk Texte : a PNG too big to decode whole (a 10 000-pixel scan placed as a small
-        // logo) is read a row at a time and shrunk as it comes, instead of a grey box.
-        return decode_png_shrunk(bytes, SHRUNK_PIXELS);
+        // logo) is read a row at a time and shrunk as it comes, instead of a grey box; a JPEG
+        // (a camera's photo) is read at a fraction of its size.
+        return decode_png_shrunk(bytes, SHRUNK_PIXELS).or_else(|| decode_jpeg_shrunk(bytes, SHRUNK_PIXELS));
     }
     decode_pixmap_within(bytes, wordcraft_geom::MAX_DECODED_BYTES)
 }
@@ -158,6 +159,55 @@ pub(crate) fn decode_png_shrunk(bytes: &[u8], max_pixels: u64) -> Option<Pixmap>
     }
     log::info!("a {w}×{h} picture is too big to decode whole: it is drawn from a {ow}×{oh} copy");
     premul_pixmap(ow, oh, &out)
+}
+
+/// Lusk Texte : decode a JPEG at a half, a quarter or an eighth of its size (the decoder scales
+/// as it reads, without the full-size picture), so it has at most `max_pixels` where it can.
+/// `None` for anything else, or when even an eighth is too big: a grey box, as before.
+pub(crate) fn decode_jpeg_shrunk(bytes: &[u8], max_pixels: u64) -> Option<Pixmap> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut dec = jpeg_decoder::Decoder::new(std::io::Cursor::new(bytes));
+    // A progressive file keeps its coefficients at full size: they may take half the budget
+    // pictures are decoded within, the rest being left to the copy drawn.
+    dec.set_max_decoding_buffer_size((wordcraft_geom::MAX_DECODED_BYTES / 2) as usize);
+    dec.read_info().ok()?;
+    let info = dec.info()?;
+    let (w, h) = (u64::from(info.width), u64::from(info.height));
+    // A progressive file keeps every coefficient at full size (two bytes a sample) while it is
+    // read: refused when they would take more than half the budget, as before (a grey box).
+    let samples = match info.pixel_format {
+        jpeg_decoder::PixelFormat::L8 | jpeg_decoder::PixelFormat::L16 => 1,
+        jpeg_decoder::PixelFormat::RGB24 => 3,
+        jpeg_decoder::PixelFormat::CMYK32 => 4,
+    };
+    if info.coding_process == jpeg_decoder::CodingProcess::DctProgressive && w * h * samples * 2 > wordcraft_geom::MAX_DECODED_BYTES / 2 {
+        return None;
+    }
+    let k = ((((w * h) as f64) / (max_pixels.max(1) as f64)).sqrt().ceil() as u64).clamp(1, 8);
+    let (rw, rh) = (w.div_ceil(k).max(1) as u16, h.div_ceil(k).max(1) as u16);
+    let (ow, oh) = dec.scale(rw, rh).ok()?;
+    if u64::from(ow) * u64::from(oh) > max_pixels.saturating_mul(4) {
+        return None;
+    }
+    let pixels = dec.decode().ok()?;
+    let format = dec.info()?.pixel_format;
+    let n = usize::from(ow) * usize::from(oh);
+    let mut rgba = Vec::with_capacity(n.checked_mul(4)?);
+    match format {
+        jpeg_decoder::PixelFormat::L8 => pixels.iter().take(n).for_each(|&v| rgba.extend_from_slice(&[v, v, v, 255])),
+        jpeg_decoder::PixelFormat::L16 => pixels.as_chunks::<2>().0.iter().take(n).for_each(|v| rgba.extend_from_slice(&[v[0], v[0], v[0], 255])),
+        jpeg_decoder::PixelFormat::RGB24 => pixels.as_chunks::<3>().0.iter().take(n).for_each(|p| rgba.extend_from_slice(&[p[0], p[1], p[2], 255])),
+        // The decoder undoes Adobe's inversion: ink amounts, 255 = full ink.
+        jpeg_decoder::PixelFormat::CMYK32 => pixels.as_chunks::<4>().0.iter().take(n).for_each(|p| {
+            let k = 255 - u16::from(p[3]);
+            let c = |v: u8| (((255 - u16::from(v)) * k + 127) / 255) as u8;
+            rgba.extend_from_slice(&[c(p[0]), c(p[1]), c(p[2]), 255]);
+        }),
+    }
+    log::info!("a {w}×{h} JPEG is too big to decode whole: it is drawn from a {ow}×{oh} copy");
+    premul_pixmap(u32::from(ow), u32::from(oh), &rgba)
 }
 
 /// [`decode_pixmap`] with an explicit RGBA byte budget (a small one in tests).

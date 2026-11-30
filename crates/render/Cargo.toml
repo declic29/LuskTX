@@ -19,6 +19,9 @@ image = { workspace = true }
 # Already in the tree through `image`: read very large PNG pictures a row at a time, shrinking
 # them as they come (`media::decode_png_shrunk`).
 png = "0.18"
+# Lusk Texte : read very large JPEG photos at a half, a quarter or an eighth of their size
+# straight from the file (`media::decode_jpeg_shrunk`).
+jpeg-decoder = { version = "0.3", default-features = false }
 log = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

@@ -615,7 +615,9 @@ impl Body<'_> {
                     && fr.4.is_none()
                 {
                     let path = href.trim_start_matches("./");
-                    fr.2 = (self.zip)(path);
+                    // Lusk Texte : a picture in a format Lusk Texte can't show (SVG, a metafile)
+                    // comes first, followed by its PNG replacement: keep looking for one it can.
+                    fr.2 = (self.zip)(path).filter(|data| model::sniff_image(data).is_some());
                 }
             }
             // An embedded object (ODF 1.3 §10.4.3): a formula sub-document's `content.xml` holds

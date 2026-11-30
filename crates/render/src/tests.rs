@@ -1350,3 +1350,16 @@ fn a_png_too_big_to_decode_whole_is_shrunk_as_it_is_read() {
     assert!(decode_png_shrunk(b"not an image", 100).is_none());
     assert!(decode_png_shrunk(&ihdr_only_png(60_000, 60_000), 16_000_000).is_none());
 }
+
+/// Lusk Texte : a JPEG photo too big to decode whole is read at a fraction of its size instead
+/// of becoming a grey box.
+#[test]
+fn a_jpeg_too_big_to_decode_whole_is_read_smaller() {
+    let mut buf = Vec::new();
+    image::RgbImage::from_pixel(400, 300, image::Rgb([200, 100, 50])).write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Jpeg).unwrap();
+    let pm = crate::media::decode_jpeg_shrunk(&buf, 20_000).expect("shrunk");
+    assert_eq!((pm.width(), pm.height()), (200, 150));
+    let px = pm.data()[150 * 100 + 100];
+    assert!(px.r.abs_diff(200) < 6 && px.g.abs_diff(100) < 6 && px.b.abs_diff(50) < 6, "{px:?}");
+    assert!(crate::media::decode_jpeg_shrunk(b"not an image", 100).is_none());
+}

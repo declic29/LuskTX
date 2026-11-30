@@ -183,6 +183,46 @@ fn object_without_mathml_falls_back_to_its_replacement_image() {
     assert!(imgs[0].data.as_slice() == png.as_slice());
 }
 
+/// Lusk Texte : LibreOffice puts an SVG first and its PNG replacement after it; the PNG is kept
+/// instead of losing the picture.
+#[test]
+fn a_frame_keeps_the_replacement_it_can_show() {
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[7u8; 300]].concat();
+    let frame = r#"<draw:frame svg:width="1in" svg:height="1in"><draw:image xlink:href="Pictures/a.svg"/><draw:image xlink:href="Pictures/a.png"/></draw:frame>"#;
+    let content = format!(
+        r#"<office:document-content {NS_T}><office:body><office:text><text:p>{frame}</text:p></office:text></office:body></office:document-content>"#
+    );
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>"#;
+    let pkg = zip_of(&[("content.xml", content.as_bytes()), ("Pictures/a.svg", svg), ("Pictures/a.png", &png)]);
+    let flow = parse(&pkg).unwrap();
+    let imgs: Vec<&model::Img> =
+        paras(&flow).into_iter().flat_map(|p| &p.inlines).filter_map(|i| if let Inline::Image(img) = i { Some(img) } else { None }).collect();
+    assert_eq!(imgs.len(), 1);
+    assert!(imgs[0].data.as_slice() == png.as_slice());
+}
+
+/// Lusk Texte : saving keeps a LibreOffice document's spacing, indents, line height, tab stops
+/// and header and footer: opened again, it is laid out the same.
+#[test]
+fn saving_keeps_spacing_tabs_and_header() {
+    let styles = r#"<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="595pt" fo:page-height="842pt" fo:margin-top="40pt" fo:margin-bottom="40pt" fo:margin-left="70pt" fo:margin-right="70pt"/><style:header-style><style:header-footer-properties fo:min-height="14pt" fo:margin-bottom="6pt"/></style:header-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>En-tête</text:p></style:header></style:master-page></office:master-styles></office:document-styles>"#;
+    let content = format!(
+        r#"<office:document-content {NS_T}><office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:margin-left="20pt" fo:text-indent="10pt" fo:line-height="150%"><style:tab-stops><style:tab-stop style:position="100pt"/><style:tab-stop style:position="300pt" style:type="right" style:leader-text="."/></style:tab-stops></style:paragraph-properties></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P1">A<text:tab/>B<text:tab/>C</text:p></office:text></office:body></office:document-content>"#
+    );
+    let first = import(&package(&content, Some(styles))).unwrap();
+    let again = import(&export(&first).unwrap()).unwrap();
+    let props = |d: &Document| d.body.iter().find_map(|b| b.as_para()).map(|p| d.styles.resolve_para(&p.props)).unwrap();
+    let (a, b) = (props(&first), props(&again));
+    assert_eq!((b.space_before, b.space_after, b.indent_left, b.indent_first), (0.0, 0.0, 20.0, 10.0));
+    assert_eq!(b.line_spacing, a.line_spacing);
+    assert_eq!(b.tabs, a.tabs);
+    assert_eq!(b.tabs.len(), 2);
+    let (sa, sb) = (&first.last_section, &again.last_section);
+    assert_eq!((sb.margin_top, sb.header), (sa.margin_top, sa.header));
+    assert_eq!((sa.header, sa.margin_top), (40.0, 60.0));
+    assert!(sb.headers.default.is_some(), "the header is saved");
+}
+
 const NS_T: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0""#;
 
 /// A package with `content.xml` and, when given, `styles.xml`.
