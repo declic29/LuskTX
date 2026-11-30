@@ -196,8 +196,7 @@ impl Updater {
                         self.restart = true;
                         if let Some(prompt) = &mut self.prompt {
                             prompt.is_installing = false;
-                            prompt.status_message =
-                                Some(format!("The update is installed. Close {} to finish; it restarts by itself.", self.app.name));
+                            prompt.inform(installed_message(self.app));
                         }
                     }
                     Err(e) => {
@@ -210,7 +209,7 @@ impl Updater {
                         }
                         if let Some(prompt) = &mut self.prompt {
                             prompt.is_installing = false;
-                            prompt.status_message = Some(e);
+                            prompt.warn(failure_message(&e));
                         }
                     }
                 }
@@ -257,18 +256,18 @@ impl Updater {
         if can_start {
             self.start_install(ctx);
         } else if let Some(prompt) = &mut self.prompt {
-            prompt.status_message = Some("Save or close your open work first; the update restarts the app.".into());
+            prompt.warn(format!("Enregistrez ou fermez d'abord vos documents : la mise à jour redémarre {}.", self.app.name));
         }
     }
 
     fn start_install(&mut self, ctx: &egui::Context) {
         let Some(prompt) = &mut self.prompt else { return };
         if self.installed {
-            prompt.status_message = Some(format!("The update is installed. Close {} to finish; it restarts by itself.", self.app.name));
+            prompt.inform(installed_message(self.app));
             return;
         }
         let Some(installed) = self_update::current(self.app) else {
-            prompt.status_message = Some("Cannot auto-update this installation type. Please download manually.".into());
+            prompt.warn("Cette installation ne peut pas se mettre à jour toute seule : téléchargez la nouvelle version.");
             prompt.is_installing = false;
             return;
         };
@@ -288,10 +287,32 @@ impl Updater {
             Ok(_) => self.install = Some((rx, release)),
             Err(e) => {
                 prompt.is_installing = false;
-                prompt.status_message = Some(format!("couldn't start the update ({e})"));
+                prompt.warn(failure_message(&format!("couldn't start the update ({e})")));
             }
         }
     }
+}
+
+/// Lusk Texte : the news once the update is installed, in French.
+fn installed_message(app: &App) -> String {
+    format!("La mise à jour est installée. Fermez {} pour terminer : il redémarre tout seul.", app.name)
+}
+
+/// Lusk Texte : why an update failed, in French, with the technical detail for whoever helps.
+fn failure_message(detail: &str) -> String {
+    let lower = detail.to_lowercase();
+    let reason = if lower.contains("http") || lower.contains("connect") || lower.contains("dns") || lower.contains("timed out") || lower.contains("github") {
+        "La mise à jour n'a pas pu être téléchargée. Vérifiez la connexion à Internet, puis réessayez."
+    } else if lower.contains("sha") || lower.contains("checksum") || lower.contains("fingerprint") {
+        "Le fichier téléchargé n'est pas intact : la mise à jour n'a pas été installée. Réessayez plus tard."
+    } else if lower.contains("still running") {
+        "L'application était encore ouverte : la mise à jour n'a pas été installée. Réessayez."
+    } else if lower.contains("can't update itself") || lower.contains("download the new version") {
+        "Cette installation ne peut pas se mettre à jour toute seule : téléchargez la nouvelle version."
+    } else {
+        "La mise à jour n'a pas pu être installée."
+    };
+    format!("{reason}\n(Détail : {detail})")
 }
 
 fn install(app: &'static App, installed: &self_update::Install, mut release: Release, version: &str) -> Result<(), String> {
@@ -410,7 +431,8 @@ mod tests {
         assert!(tx.send(Err("disk full".into())).is_ok());
         u.tick(&ctx);
         let prompt = u.prompt.as_ref().map(|p| (p.is_installing, p.status_message.clone()));
-        assert_eq!(prompt, Some((false, Some("disk full".into()))));
+        assert_eq!(prompt, Some((false, Some("La mise à jour n'a pas pu être installée.\n(Détail : disk full)".into()))));
+        assert!(u.prompt.as_ref().is_some_and(|p| p.status_is_error));
         assert!(u.install.is_none());
     }
 

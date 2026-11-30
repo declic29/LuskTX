@@ -44,9 +44,12 @@ pub fn submit() -> Submit {
                     Duplex::Off => craft_print::Duplex::Off,
                 }),
                 grayscale: settings.grayscale,
+                // The pages are sent in colour: a driver that can't print them grey refuses the job.
+                grey_pages: false,
                 scaling: craft_print::Scaling::ShrinkToFit,
                 title: "Document Lusk Texte".into(),
                 options,
+                driver_settings: None,
             };
             let _ = sender.send(craft_print::submit(&bytes, &job).map_err(|error| error.to_string()));
         });

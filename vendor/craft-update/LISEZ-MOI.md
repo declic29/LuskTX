@@ -30,6 +30,14 @@ n'acceptait que la signature de Learning Machines et refusait donc la mise à jo
 signature intacte est acceptée ; une appli non signée ou abîmée reste refusée, et le fichier
 téléchargé est déjà vérifié par son empreinte SHA-256 (`SHA256SUMS.txt` de la Release).
 
+## La fenêtre de mise à jour
+
+**En français, aux couleurs de Lusk Texte** (`src/dialog.rs`, `src/updater.rs`, marqués « Lusk ») :
+la fenêtre qui propose une nouvelle version parle français, montre l'icône de l'application
+(`App::icon_png`) et prend son bleu-vert, avec des coins arrondis. Les messages d'état
+(installée, impossible de télécharger…) sont en français, le détail technique entre parenthèses.
+L'icône est lue avec la bibliothèque `image` (PNG seulement), ajoutée aux dépendances.
+
 ## Mettre à jour la copie
 
 Pour passer à une version plus récente de craft-libs : recopier `crates/update/src` du nouveau

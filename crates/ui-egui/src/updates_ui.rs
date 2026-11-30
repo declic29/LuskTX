@@ -17,7 +17,8 @@ pub const LUSK_TEXTE: craft_update::app::App = craft_update::app::App {
     repo: "declic29/LuskTX",
     former_ids: &["Lusk-Texte"],
     former_names: &[],
-    icon_png: None,
+    // Shown in the update window (and in the menu entry the updater may write on Linux).
+    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/bzh.lusk.texte.png")),
 };
 
 pub(crate) struct Runtime {

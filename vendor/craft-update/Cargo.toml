@@ -15,11 +15,13 @@ unsafe_code = "forbid"
 
 [features]
 default = []
-egui = ["dep:egui"]
+egui = ["dep:egui", "dep:image"]
 local-mirror = []
 
 [dependencies]
 egui = { version = "0.37", default-features = false, optional = true }
+# Lusk Texte : the app's icon in the update window.
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1" }
 log = "0.4"

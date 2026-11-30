@@ -184,6 +184,10 @@ pub(super) struct Pages {
 
 fn read_pages(xml: &[u8]) -> Pages {
     let mut layouts: HashMap<String, (Attrs, Option<Columns>)> = HashMap::new();
+    // Lusk Texte : per layout, the header's and the footer's height and spacing (ODF puts them
+    // inside the page margin: the body starts below them).
+    let mut bands: HashMap<String, [Option<f32>; 2]> = HashMap::new();
+    let mut band: Option<usize> = None;
     let mut cur: Option<String> = None;
     let mut masters: Vec<(String, String)> = Vec::new();
     events(xml, |ev| match ev {
@@ -206,6 +210,18 @@ fn read_pages(xml: &[u8]) -> Pages {
                     c.separator = column_sep(&a);
                 }
             }
+            "header-style" => band = Some(0),
+            "footer-style" => band = Some(1),
+            "header-footer-properties" => {
+                if let (Some(n), Some(b)) = (&cur, band) {
+                    let len = |k: &str| get(&a, k).and_then(length).filter(|v| v.is_finite() && (0.0..=1584.0).contains(v));
+                    let spacing = if b == 0 { len("fo:margin-bottom") } else { len("fo:margin-top") };
+                    let height = len("fo:min-height").or_else(|| len("svg:height")).unwrap_or(0.0) + spacing.unwrap_or(0.0);
+                    if let Some(slot) = bands.entry(n.clone()).or_default().get_mut(b) {
+                        *slot = Some(height);
+                    }
+                }
+            }
             "master-page" if masters.len() < MAX_SECTIONS => {
                 if let (Some(n), Some(l)) = (get(&a, "style:name"), get(&a, "style:page-layout-name")) {
                     masters.push((n.to_string(), l.to_string()));
@@ -213,11 +229,11 @@ fn read_pages(xml: &[u8]) -> Pages {
             }
             _ => {}
         },
-        Ev::End(q) => {
-            if local(&q) == "page-layout" {
-                cur = None;
-            }
-        }
+        Ev::End(q) => match local(&q) {
+            "page-layout" => cur = None,
+            "header-style" | "footer-style" => band = None,
+            _ => {}
+        },
         Ev::Text(_) => {}
     });
     let mut pages = Pages::default();
@@ -225,6 +241,16 @@ fn read_pages(xml: &[u8]) -> Pages {
         let Some((a, cols)) = layouts.get(&layout) else { continue };
         let mut sec = SectionProps::default();
         apply_layout(a, &mut sec);
+        // A header or footer sits at the page margin; the body starts after it.
+        let [header, footer] = bands.get(&layout).copied().unwrap_or_default();
+        if let Some(h) = header {
+            sec.header = sec.margin_top;
+            sec.margin_top = (sec.margin_top + h).min(sec.page_h / 2.0);
+        }
+        if let Some(f) = footer {
+            sec.footer = sec.margin_bottom;
+            sec.margin_bottom = (sec.margin_bottom + f).min(sec.page_h / 2.0);
+        }
         // A one-column layout keeps the default columns (and their gap).
         if let Some(c) = cols.as_ref().filter(|c| c.count > 1) {
             sec.columns = c.clone();

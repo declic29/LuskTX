@@ -73,7 +73,11 @@ windows = { version = "0.62", features = ["UI_ViewManagement", "System_UserProfi
 clipboard-win = { version = "5.4", features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-craft-print = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0" }
+# Lusk Texte : the same craft-print as Lusk PDF, whose printing works on Windows. The older one
+# drew the pages with a single-threaded Direct2D factory while Windows.Data.Pdf draws on its own
+# threads (storytold/pdfcraft#5006), and wrote ticket values some drivers refuse: the printers
+# were listed but the jobs never printed.
+craft-print = { git = "https://github.com/storytold/craft-libs", rev = "e2dc681a3" }
 rfd = { workspace = true }
 # Waits for an `rfd::AsyncFileDialog` on a background thread (the dialogs don't block the UI, #94);
 # rfd itself already depends on it.

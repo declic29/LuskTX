@@ -123,6 +123,23 @@ fn media_ext(key: &str, data: &[u8]) -> String {
     }
 }
 
+/// Lusk Texte : the paragraph's spacing, indents, line height and tab stops as the document
+/// shows them (its style resolved), for the formats that keep them (ODT). A list paragraph's left
+/// and first-line indents are left to its list.
+fn layout_of(doc: &Document, p: &Paragraph, in_list: bool) -> (Spacing, Option<Vec<wordcraft_doc::props::TabStop>>) {
+    let rp = doc.styles.resolve_para(&p.props);
+    let spacing = Spacing {
+        before: Some(rp.space_before),
+        after: Some(rp.space_after),
+        line: Some(rp.line_spacing),
+        left: (!in_list).then_some(rp.indent_left),
+        right: Some(rp.indent_right),
+        first: (!in_list).then_some(rp.indent_first),
+    };
+    let tabs: Vec<_> = rp.tabs.iter().filter(|t| t.align != wordcraft_doc::props::TabAlign::Clear).copied().collect();
+    (spacing, (!tabs.is_empty()).then_some(tabs))
+}
+
 /// A document paragraph as flow paragraphs: a page break character inside the text ends the
 /// paragraph, and the text after it starts a new one that carries `page_break`.
 pub fn flow_paras(doc: &Document, p: &Paragraph) -> Vec<Para> {
@@ -135,6 +152,7 @@ fn flow_paras_in(doc: &Document, p: &Paragraph, tracked: bool) -> Vec<Para> {
     let (kind, list) = para_kind(doc, p);
     let mut done: Vec<Para> = Vec::new();
     let borders = if kind == Kind::Rule { None } else { p.props.borders.filter(|b| b.any_visible()) };
+    let (spacing, tabs) = layout_of(doc, p, list.is_some());
     let mut out = Para {
         kind,
         list,
@@ -142,8 +160,8 @@ fn flow_paras_in(doc: &Document, p: &Paragraph, tracked: bool) -> Vec<Para> {
         page_break: p.props.page_break_before.unwrap_or(false),
         keep_next: p.props.keep_next.unwrap_or(false),
         inlines: Vec::new(),
-        spacing: Spacing::default(),
-        tabs: None,
+        spacing,
+        tabs: tabs.clone(),
         borders,
         section: None,
         mark_ins: None,
@@ -174,8 +192,8 @@ fn flow_paras_in(doc: &Document, p: &Paragraph, tracked: bool) -> Vec<Para> {
                         page_break: true,
                         keep_next: p.props.keep_next.unwrap_or(false),
                         inlines: Vec::new(),
-                        spacing: Spacing::default(),
-                        tabs: None,
+                        spacing,
+                        tabs: tabs.clone(),
                         borders,
                         section: None,
                         mark_ins: None,
@@ -357,6 +375,11 @@ fn flow_of(doc: &Document, tracked: bool) -> Flow {
             created: c.created.clone(),
         },
     }
+}
+
+/// Lusk Texte : the flow of a header, footer or other part's blocks (for ODT master pages).
+pub fn part_flow(doc: &Document, blocks: &Blocks) -> Vec<FBlock> {
+    flow_blocks(doc, blocks, 0, false)
 }
 
 /// List labels in document order for list paragraphs of a flow ("1.", "a.", "•"), computed by a

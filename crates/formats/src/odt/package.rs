@@ -7,9 +7,61 @@ fn columns_xml(c: &Columns) -> String {
     format!("<style:columns fo:column-count=\"{}\" fo:column-gap=\"{}\">{sep}</style:columns>", c.count.clamp(1, 45), pt(c.space))
 }
 
+/// Lusk Texte : the headers and footers of the master pages (§16.10), written with their own
+/// writer whose automatic styles go in `styles.xml`.
+struct PageParts {
+    writer: Writer,
+    /// Per page of `pages`: the master page's header and footer elements.
+    xml: Vec<String>,
+    /// Per page: whether it has a header, a footer.
+    has: Vec<(bool, bool)>,
+}
+
+impl PageParts {
+    fn new(doc: &Document, pages: &[(String, SectionProps)]) -> Self {
+        let mut writer = Writer::with_prefix("M");
+        let mut xml = Vec::new();
+        let mut has = Vec::new();
+        for (_, sec) in pages {
+            let mut s = String::new();
+            let mut part = |tag: &str, id: Option<u32>, s: &mut String| -> bool {
+                let Some(part) = id.and_then(|id| doc.parts.get(&id)) else { return false };
+                let mut body = String::new();
+                writer.blocks(&model::part_flow(doc, &part.blocks), &mut body, 0);
+                writer.close_ins(&mut body);
+                if body.is_empty() {
+                    body.push_str("<text:p/>");
+                }
+                s.push_str(&format!("<{tag}>{body}</{tag}>"));
+                true
+            };
+            let even = doc.settings.even_odd_headers;
+            let header = part("style:header", sec.headers.default, &mut s);
+            if even {
+                part("style:header-left", sec.headers.even, &mut s);
+            }
+            if sec.title_page {
+                part("style:header-first", sec.headers.first, &mut s);
+            }
+            let footer = part("style:footer", sec.footers.default, &mut s);
+            if even {
+                part("style:footer-left", sec.footers.even, &mut s);
+            }
+            if sec.title_page {
+                part("style:footer-first", sec.footers.first, &mut s);
+            }
+            xml.push(s);
+            has.push((header, footer));
+        }
+        Self { writer, xml, has }
+    }
+}
+
 /// One master page per entry of `pages` (name, setup), each with its own page layout `pm1`, `pm2`…
-/// (§16.5, §16.9); the first is the default one, "Standard".
-fn styles_xml(pages: &[(String, wordcraft_doc::SectionProps)], body_font: &str) -> String {
+/// (§16.5, §16.9); the first is the default one, "Standard". A page with a header keeps the
+/// distance from the page's edge to the header as its margin (ODF puts the header inside it), and
+/// the header's height makes up the rest, so the body starts where it did (the same below).
+fn styles_xml(pages: &[(String, wordcraft_doc::SectionProps)], body_font: &str, parts: &PageParts) -> String {
     let mut s = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles {NS}><office:styles>");
     s.push_str(&format!(
         "<style:default-style style:family=\"paragraph\"><style:paragraph-properties fo:margin-bottom=\"8pt\"/><style:text-properties fo:font-family=\"'{}'\" fo:font-size=\"12pt\"/></style:default-style>",
@@ -32,21 +84,42 @@ fn styles_xml(pages: &[(String, wordcraft_doc::SectionProps)], body_font: &str) 
     for (i, (_, sec)) in pages.iter().enumerate() {
         // A page of several columns carries them in its layout.
         let cols = if sec.columns.count > 1 { columns_xml(&sec.columns) } else { String::new() };
+        let (header, footer) = parts.has.get(i).copied().unwrap_or_default();
+        // The header sits at `sec.header` from the edge; the body still starts at `margin_top`.
+        let split = |margin: f32, edge: f32| if edge > 0.0 && edge < margin { (edge, margin - edge) } else { (margin, 0.0) };
+        let (top, header_h) = if header { split(sec.margin_top, sec.header) } else { (sec.margin_top, 0.0) };
+        let (bottom, footer_h) = if footer { split(sec.margin_bottom, sec.footer) } else { (sec.margin_bottom, 0.0) };
+        let header_style = if header {
+            format!("<style:header-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-bottom=\"0pt\"/></style:header-style>", pt(header_h))
+        } else {
+            String::new()
+        };
+        let footer_style = if footer {
+            format!("<style:footer-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-top=\"0pt\"/></style:footer-style>", pt(footer_h))
+        } else {
+            String::new()
+        };
         s.push_str(&format!(
-            "<style:page-layout style:name=\"pm{}\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\">{cols}</style:page-layout-properties></style:page-layout>",
+            "<style:page-layout style:name=\"pm{}\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\">{cols}</style:page-layout-properties>{header_style}{footer_style}</style:page-layout>",
             i + 1,
             pt(sec.page_w),
             pt(sec.page_h),
-            pt(sec.margin_top),
-            pt(sec.margin_bottom),
+            pt(top),
+            pt(bottom),
             pt(sec.margin_left),
             pt(sec.margin_right),
             if sec.page_w > sec.page_h { "landscape" } else { "portrait" }
         ));
     }
+    s.push_str(&parts.writer.automatic_style_list());
     s.push_str("</office:automatic-styles><office:master-styles>");
     for (i, (name, _)) in pages.iter().enumerate() {
-        s.push_str(&format!("<style:master-page style:name=\"{}\" style:page-layout-name=\"pm{}\"/>", x(name), i + 1));
+        let inner = parts.xml.get(i).map(String::as_str).unwrap_or_default();
+        if inner.is_empty() {
+            s.push_str(&format!("<style:master-page style:name=\"{}\" style:page-layout-name=\"pm{}\"/>", x(name), i + 1));
+        } else {
+            s.push_str(&format!("<style:master-page style:name=\"{}\" style:page-layout-name=\"pm{}\">{inner}</style:master-page>", x(name), i + 1));
+        }
     }
     s.push_str("</office:master-styles></office:document-styles>\n");
     s
@@ -155,12 +228,13 @@ pub fn export(doc: &Document) -> Result<Vec<u8>, String> {
         w.automatic_styles()
     );
     let body_font = doc.styles.default_chr.font.clone().unwrap_or_else(|| wordcraft_doc::styles::BODY_FONT.to_string());
-    let styles = styles_xml(&pages, &body_font);
+    let parts = PageParts::new(doc, &pages);
+    let styles = styles_xml(&pages, &body_font, &parts);
     let meta = meta_xml(&flow.meta);
     let mut manifest = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">\n<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/>\n<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>\n<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>\n<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>\n",
     );
-    for (name, _, mime) in &w.pictures {
+    for (name, _, mime) in w.pictures.iter().chain(&parts.writer.pictures) {
         manifest.push_str(&format!("<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{mime}\"/>\n", x(name)));
     }
     manifest.push_str("</manifest:manifest>\n");
@@ -181,7 +255,7 @@ pub fn export(doc: &Document) -> Result<Vec<u8>, String> {
         z.start_file(name, deflated).map_err(err)?;
         z.write_all(data).map_err(ioerr)?;
     }
-    for (name, data, _) in &w.pictures {
+    for (name, data, _) in w.pictures.iter().chain(&parts.writer.pictures) {
         z.start_file(name.as_str(), stored).map_err(err)?;
         z.write_all(data).map_err(ioerr)?;
     }

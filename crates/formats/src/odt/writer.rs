@@ -1,4 +1,5 @@
 use super::{Align, FBlock, FTable, Fmt, HashMap, Inline, Kind, Para, RevMark, Rgb, VAlign, mime_of, model};
+use wordcraft_doc::props::{LineSpacing, TabAlign, TabLeader, TabStop};
 
 // ---------------------------------------------------------------------------------------------
 // Export
@@ -44,10 +45,13 @@ type SecStart = (String, Option<u32>);
 
 #[derive(Default)]
 pub(super) struct Writer {
+    /// Lusk Texte : put before the names of its automatic styles and pictures, so that those of
+    /// the headers and footers (in `styles.xml`) don't take the body's names.
+    pub(super) prefix: &'static str,
     /// Automatic text styles: properties XML → name.
     text_styles: Vec<(String, String)>,
-    /// Automatic paragraph styles: (parent, properties XML, master page) → name.
-    para_styles: Vec<((String, String, String), String)>,
+    /// Automatic paragraph styles: (parent, properties XML, master page, tab stops XML) → name.
+    para_styles: Vec<((String, String, String, String), String)>,
     /// List styles: level kinds.
     list_styles: Vec<[bool; 9]>,
     /// Table styles: (name, column widths).
@@ -115,6 +119,54 @@ fn text_props(f: &Fmt) -> String {
     p
 }
 
+/// Lusk Texte : `fo:margin-*`, `fo:text-indent` and the line height (ODF 1.3 §20.200, §20.217,
+/// §20.317) of a paragraph's spacing, each one it sets.
+fn spacing_props(sp: &model::Spacing, out: &mut String) {
+    let mut put = |name: &str, v: Option<f32>| {
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            out.push_str(&format!(" {name}=\"{}\"", pt(v)));
+        }
+    };
+    put("fo:margin-top", sp.before);
+    put("fo:margin-bottom", sp.after);
+    put("fo:margin-left", sp.left);
+    put("fo:margin-right", sp.right);
+    put("fo:text-indent", sp.first);
+    match sp.line {
+        Some(LineSpacing::Multiple(m)) if m.is_finite() && m > 0.0 => {
+            let pc = format!("{:.1}", m * 100.0);
+            out.push_str(&format!(" fo:line-height=\"{}%\"", pc.trim_end_matches('0').trim_end_matches('.')));
+        }
+        Some(LineSpacing::AtLeast(v)) if v.is_finite() && v > 0.0 => out.push_str(&format!(" style:line-height-at-least=\"{}\"", pt(v))),
+        Some(LineSpacing::Exactly(v)) if v.is_finite() && v > 0.0 => out.push_str(&format!(" fo:line-height=\"{}\"", pt(v))),
+        _ => {}
+    }
+}
+
+/// Lusk Texte : `style:tab-stops` (ODF 1.3 §17.8) of a paragraph's own tab stops, positions from
+/// its indent; an empty list clears the inherited ones.
+fn tab_stops(tabs: &[TabStop]) -> String {
+    let mut s = String::from("<style:tab-stops>");
+    for t in tabs.iter().filter(|t| t.align != TabAlign::Clear && t.pos.is_finite() && t.pos >= 0.0) {
+        let kind = match t.align {
+            TabAlign::Center => " style:type=\"center\"",
+            TabAlign::Right => " style:type=\"right\"",
+            TabAlign::Decimal => " style:type=\"char\" style:char=\",\"",
+            _ => "",
+        };
+        let leader = match t.leader {
+            TabLeader::Dot => " style:leader-style=\"dotted\" style:leader-text=\".\"",
+            TabLeader::Hyphen => " style:leader-style=\"dash\" style:leader-text=\"-\"",
+            TabLeader::Underscore => " style:leader-style=\"solid\" style:leader-text=\"_\"",
+            TabLeader::MiddleDot => " style:leader-style=\"dotted\" style:leader-text=\"·\"",
+            TabLeader::None => "",
+        };
+        s.push_str(&format!("<style:tab-stop style:position=\"{}\"{kind}{leader}/>", pt(t.pos)));
+    }
+    s.push_str("</style:tab-stops>");
+    s
+}
+
 fn parent_style(k: Kind) -> &'static str {
     match k {
         Kind::Heading(1) => "Heading_20_1",
@@ -139,7 +191,7 @@ impl Writer {
         if let Some((_, n)) = self.text_styles.iter().find(|(p, _)| *p == props) {
             return Some(n.clone());
         }
-        let n = format!("T{}", self.text_styles.len() + 1);
+        let n = format!("{}T{}", self.prefix, self.text_styles.len() + 1);
         self.text_styles.push((props, n.clone()));
         Some(n)
     }
@@ -174,22 +226,26 @@ impl Writer {
         if p.kind == Kind::Rule {
             props.push_str(" fo:border-bottom=\"0.75pt solid #a0a0a0\" fo:padding-bottom=\"1pt\"");
         }
+        // Lusk Texte : the paragraph's spacing, indents and line height, written out so that a
+        // document comes back as it was (LibreOffice's are kept rather than the default style's).
+        spacing_props(&p.spacing, &mut props);
+        let tabs = p.tabs.as_deref().map(tab_stops).unwrap_or_default();
         let master = start.map(|(m, _)| m.clone()).unwrap_or_default();
-        if props.is_empty() && master.is_empty() {
+        if props.is_empty() && master.is_empty() && tabs.is_empty() {
             return parent;
         }
-        let key = (parent, props, master);
+        let key = (parent, props, master, tabs);
         if let Some((_, n)) = self.para_styles.iter().find(|(k, _)| *k == key) {
             return n.clone();
         }
-        let n = format!("P{}", self.para_styles.len() + 1);
+        let n = format!("{}P{}", self.prefix, self.para_styles.len() + 1);
         self.para_styles.push((key, n.clone()));
         n
     }
 
     fn picture(&mut self, img: &model::Img) -> String {
         let ext = if img.ext == "jpeg" { "jpg".to_string() } else { img.ext.clone() };
-        let name = format!("Pictures/image{}.{}", self.pictures.len() + 1, ext);
+        let name = format!("Pictures/{}image{}.{}", self.prefix, self.pictures.len() + 1, ext);
         self.pictures.push((name.clone(), img.data.clone(), mime_of(&img.ext).to_string()));
         name
     }
@@ -477,7 +533,7 @@ impl Writer {
                         i += 1;
                     }
                     self.list_styles.push(kinds);
-                    let lname = format!("L{}", self.list_styles.len());
+                    let lname = format!("{}L{}", self.prefix, self.list_styles.len());
                     // Open lists: per level, whether a list-item is open.
                     let mut stack: Vec<bool> = Vec::new();
                     for (qi, q) in blocks.get(start..i).unwrap_or(&[]).iter().enumerate() {
@@ -551,7 +607,7 @@ impl Writer {
                 self.cell_styles.len() - 1
             }
         };
-        format!("Cell{}", k + 1)
+        format!("{}Cell{}", self.prefix, k + 1)
     }
 
     fn table(&mut self, t: &FTable, out: &mut String, depth: usize) {
@@ -565,9 +621,10 @@ impl Writer {
         self.tables.push(widths);
         self.table_starts.push(self.master.take());
         let tn = self.tables.len();
-        out.push_str(&format!("<table:table table:name=\"Table{tn}\" table:style-name=\"Table{tn}\">"));
+        let px = self.prefix;
+        out.push_str(&format!("<table:table table:name=\"{px}Table{tn}\" table:style-name=\"{px}Table{tn}\">"));
         for c in 0..cols {
-            out.push_str(&format!("<table:table-column table:style-name=\"Table{tn}.C{}\"/>", c + 1));
+            out.push_str(&format!("<table:table-column table:style-name=\"{px}Table{tn}.C{}\"/>", c + 1));
         }
         let header_rows = t.rows.iter().take_while(|r| !r.is_empty() && r.iter().all(|c| c.header)).count();
         for (ri, row) in t.rows.iter().enumerate() {
@@ -615,19 +672,35 @@ impl Writer {
         out.push_str("</table:table>\n");
     }
 
+    /// A writer whose style and picture names start with `prefix`.
+    pub(super) fn with_prefix(prefix: &'static str) -> Self {
+        Self { prefix, ..Self::default() }
+    }
+
     pub(super) fn automatic_styles(&self) -> String {
-        let mut s = String::from("<office:automatic-styles>");
+        format!("<office:automatic-styles>{}</office:automatic-styles>", self.automatic_style_list())
+    }
+
+    /// The automatic styles themselves, without their `office:automatic-styles` element.
+    pub(super) fn automatic_style_list(&self) -> String {
+        let px = self.prefix;
+        let mut s = String::new();
         for (props, n) in &self.text_styles {
             s.push_str(&format!("<style:style style:name=\"{n}\" style:family=\"text\"><style:text-properties{props}/></style:style>"));
         }
-        for ((parent, props, master), n) in &self.para_styles {
+        for ((parent, props, master, tabs), n) in &self.para_styles {
             let master = if master.is_empty() { String::new() } else { format!(" style:master-page-name=\"{}\"", x(master)) };
+            let properties = if tabs.is_empty() {
+                format!("<style:paragraph-properties{props}/>")
+            } else {
+                format!("<style:paragraph-properties{props}>{tabs}</style:paragraph-properties>")
+            };
             s.push_str(&format!(
-                "<style:style style:name=\"{n}\" style:family=\"paragraph\" style:parent-style-name=\"{parent}\"{master}><style:paragraph-properties{props}/></style:style>"
+                "<style:style style:name=\"{n}\" style:family=\"paragraph\" style:parent-style-name=\"{parent}\"{master}>{properties}</style:style>"
             ));
         }
         for (i, kinds) in self.list_styles.iter().enumerate() {
-            s.push_str(&format!("<text:list-style style:name=\"L{}\">", i + 1));
+            s.push_str(&format!("<text:list-style style:name=\"{}L{}\">", self.prefix, i + 1));
             for (l, ordered) in kinds.iter().enumerate() {
                 let lv = l + 1;
                 let props = format!(
@@ -657,12 +730,12 @@ impl Writer {
                 None => (String::new(), String::new()),
             };
             s.push_str(&format!(
-                "<style:style style:name=\"Table{tn}\" style:family=\"table\"{master}><style:table-properties style:width=\"{}\" table:align=\"margins\"{number}/></style:style>",
+                "<style:style style:name=\"{px}Table{tn}\" style:family=\"table\"{master}><style:table-properties style:width=\"{}\" table:align=\"margins\"{number}/></style:style>",
                 pt(total)
             ));
             for (c, w) in widths.iter().enumerate() {
                 s.push_str(&format!(
-                    "<style:style style:name=\"Table{tn}.C{}\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"{}\"/></style:style>",
+                    "<style:style style:name=\"{px}Table{tn}.C{}\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"{}\"/></style:style>",
                     c + 1,
                     pt(*w)
                 ));
@@ -677,14 +750,13 @@ impl Writer {
                 None => "",
             };
             s.push_str(&format!(
-                "<style:style style:name=\"Cell{}\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"4pt\" fo:border=\"0.5pt solid #000000\"{bg}{va_str}/></style:style>",
+                "<style:style style:name=\"{px}Cell{}\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"4pt\" fo:border=\"0.5pt solid #000000\"{bg}{va_str}/></style:style>",
                 i + 1
             ));
         }
         for st in &self.section_styles {
             s.push_str(st);
         }
-        s.push_str("</office:automatic-styles>");
         s
     }
 }

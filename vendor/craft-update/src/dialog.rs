@@ -1,6 +1,9 @@
 //! Startup update prompt dialog for egui frontends.
+//!
+//! Lusk Texte : the window speaks French and wears the application's colours (its teal, rounded
+//! corners, soft shadows) instead of the original's square, monospaced English card.
 
-use egui::{Align, Align2, Color32, Layout, RichText, Vec2};
+use egui::{Align, Align2, Color32, CornerRadius, Layout, RichText, Stroke, Vec2};
 
 use crate::app::App;
 use crate::release::Release;
@@ -27,14 +30,89 @@ pub struct StartupPrompt {
     pub is_self_updating: bool,
     pub open: bool,
     pub status_message: Option<String>,
+    /// Lusk Texte : whether `status_message` reports a problem (shown in orange) rather than
+    /// news (shown in the application's teal).
+    pub status_is_error: bool,
     pub is_installing: bool,
+}
+
+/// Lusk Texte : the application's colours (`crates/ui-egui/src/theme.rs`).
+const TEAL: Color32 = Color32::from_rgb(0x1D, 0x9C, 0x9B);
+const TEAL_INK: Color32 = Color32::from_rgb(0x14, 0x75, 0x74);
+const ORANGE: Color32 = Color32::from_rgb(0xC2, 0x5E, 0x14);
+
+/// The card's colours for the light or dark theme.
+struct Palette {
+    card: Color32,
+    border: Color32,
+    text: Color32,
+    muted: Color32,
+    soft: Color32,
+    accent: Color32,
+    info_bg: Color32,
+    info_text: Color32,
+    alert_bg: Color32,
+    alert_text: Color32,
+}
+
+impl Palette {
+    fn for_theme(dark: bool) -> Self {
+        if dark {
+            Self {
+                card: Color32::from_rgb(0x22, 0x2A, 0x2B),
+                border: Color32::from_rgb(0x34, 0x45, 0x46),
+                text: Color32::from_rgb(0xEE, 0xF4, 0xF4),
+                muted: Color32::from_rgb(0xA4, 0xB4, 0xB4),
+                soft: Color32::from_rgb(0x1B, 0x3B, 0x3B),
+                accent: Color32::from_rgb(0x4F, 0xC3, 0xC1),
+                info_bg: Color32::from_rgb(0x1B, 0x3B, 0x3B),
+                info_text: Color32::from_rgb(0x9F, 0xE0, 0xDE),
+                alert_bg: Color32::from_rgb(0x3D, 0x2A, 0x1E),
+                alert_text: Color32::from_rgb(0xF2, 0xB0, 0x7E),
+            }
+        } else {
+            Self {
+                card: Color32::WHITE,
+                border: Color32::from_rgb(0xD6, 0xEC, 0xEB),
+                text: Color32::from_rgb(0x1F, 0x2D, 0x2D),
+                muted: Color32::from_rgb(0x5E, 0x6E, 0x6E),
+                soft: Color32::from_rgb(0xE8, 0xF5, 0xF4),
+                accent: TEAL_INK,
+                info_bg: Color32::from_rgb(0xE8, 0xF5, 0xF4),
+                info_text: TEAL_INK,
+                alert_bg: Color32::from_rgb(0xFF, 0xF3, 0xEA),
+                alert_text: ORANGE,
+            }
+        }
+    }
 }
 
 impl StartupPrompt {
     /// Creates a new prompt dialog state for the given app and newly discovered release.
     pub fn new(app: &'static App, release: Release, running_version: impl Into<String>) -> Self {
         let is_self_updating = crate::self_update::is_self_updating(app);
-        Self { app, release, running_version: running_version.into(), is_self_updating, open: true, status_message: None, is_installing: false }
+        Self {
+            app,
+            release,
+            running_version: running_version.into(),
+            is_self_updating,
+            open: true,
+            status_message: None,
+            status_is_error: false,
+            is_installing: false,
+        }
+    }
+
+    /// Shows news (in teal) in the card.
+    pub fn inform(&mut self, message: impl Into<String>) {
+        self.status_message = Some(message.into());
+        self.status_is_error = false;
+    }
+
+    /// Shows a problem (in orange) in the card.
+    pub fn warn(&mut self, message: impl Into<String>) {
+        self.status_message = Some(message.into());
+        self.status_is_error = true;
     }
 
     /// Renders the modal window on the given egui context.
@@ -49,61 +127,61 @@ impl StartupPrompt {
         let screen_rect = ctx.content_rect();
         egui::Area::new(egui::Id::unique("craft_update_backdrop")).order(egui::Order::Middle).fixed_pos(screen_rect.min).show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(screen_rect.size(), egui::Sense::click_and_drag());
-            ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(150));
+            ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(90));
         });
 
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             response = StartupPromptResponse::Later;
         }
 
-        let is_dark = ctx.theme() == egui::Theme::Dark;
-        let card_bg = if is_dark { Color32::from_rgb(26, 26, 28) } else { Color32::from_rgb(255, 255, 255) };
-        let border_color = if is_dark { Color32::from_rgb(52, 52, 56) } else { Color32::from_rgb(215, 215, 220) };
-        let text_primary = if is_dark { Color32::from_rgb(245, 245, 248) } else { Color32::from_rgb(20, 20, 25) };
-        let text_muted = if is_dark { Color32::from_rgb(150, 150, 160) } else { Color32::from_rgb(105, 105, 115) };
-        let accent_color = Color32::from_rgb(52, 120, 246);
+        let colors = Palette::for_theme(ctx.theme() == egui::Theme::Dark);
+        let icon = icon_texture(ctx, self.app);
 
         egui::Area::new(egui::Id::unique("craft_update.startup_prompt"))
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(card_bg)
-                    .stroke(egui::Stroke::new(1.0, border_color))
-                    .corner_radius(egui::CornerRadius::ZERO)
-                    .inner_margin(egui::Margin::symmetric(20, 18))
+                    .fill(colors.card)
+                    .stroke(Stroke::new(1.0, colors.border))
+                    .corner_radius(CornerRadius::same(16))
+                    .shadow(egui::epaint::Shadow { offset: [0, 10], blur: 32, spread: 0, color: Color32::from_black_alpha(46) })
+                    .inner_margin(egui::Margin::symmetric(24, 22))
                     .show(ui, |ui| {
-                        ui.set_width(400.0);
+                        ui.set_width(420.0);
                         ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
 
-                        // Header row: App badge + title + close
+                        // Header: the app's icon, its name, the news and a close button.
                         ui.horizontal(|ui| {
-                            let (badge_rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 34.0), egui::Sense::hover());
-                            ui.painter().rect_filled(badge_rect, egui::CornerRadius::ZERO, accent_color);
-                            let initial = self.app.name.chars().next().map(|c| c.to_string()).unwrap_or_else(|| "A".to_string());
-                            ui.painter().text(badge_rect.center(), Align2::CENTER_CENTER, initial, egui::FontId::monospace(18.0), Color32::WHITE);
-
-                            ui.add_space(4.0);
-
+                            let (badge, _) = ui.allocate_exact_size(Vec2::splat(48.0), egui::Sense::hover());
+                            match &icon {
+                                Some(texture) => {
+                                    egui::Image::new(texture).fit_to_exact_size(badge.size()).paint_at(ui, badge);
+                                }
+                                None => {
+                                    ui.painter().rect_filled(badge, CornerRadius::same(12), TEAL);
+                                    let initial = self.app.name.chars().next().map(|c| c.to_string()).unwrap_or_default();
+                                    ui.painter().text(badge.center(), Align2::CENTER_CENTER, initial, egui::FontId::proportional(22.0), Color32::WHITE);
+                                }
+                            }
+                            ui.add_space(6.0);
                             ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(self.app.name).size(15.0).strong().color(text_primary));
-                                    ui.label(RichText::new("UPDATE").size(10.0).monospace().color(accent_color));
-                                });
-                                // ASCII only, like the rest of the card: an app whose fonts lack a glyph may panic
-                                // instead of drawing a box, and this prompt shows up unasked.
-                                let version_pill = format!("v{} to {}", self.running_version, self.release.version_label());
-                                ui.label(RichText::new(version_pill).size(11.0).monospace().color(text_muted));
+                                ui.spacing_mut().item_spacing.y = 3.0;
+                                ui.add_space(2.0);
+                                ui.label(RichText::new(self.app.name).size(17.0).strong().color(colors.text));
+                                ui.label(RichText::new("Nouvelle version disponible").size(12.5).color(colors.accent));
                             });
 
                             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                                // Two strokes, not a "✕" glyph: none of the bundled faces has U+2715.
-                                let (rect, close) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::click());
-                                close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
-                                let color = if close.hovered() { text_primary } else { text_muted };
+                                // Two strokes, not a "✕" glyph: not every font has U+2715.
+                                let (rect, close) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
+                                close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Fermer"));
+                                if close.hovered() {
+                                    ui.painter().circle_filled(rect.center(), 12.0, colors.soft);
+                                }
+                                let color = if close.hovered() { colors.text } else { colors.muted };
                                 let (center, reach) = (rect.center(), 4.5);
-                                let stroke = egui::Stroke::new(1.5, color);
+                                let stroke = Stroke::new(1.5, color);
                                 ui.painter().line_segment([center + Vec2::new(-reach, -reach), center + Vec2::new(reach, reach)], stroke);
                                 ui.painter().line_segment([center + Vec2::new(-reach, reach), center + Vec2::new(reach, -reach)], stroke);
                                 if close.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -112,83 +190,82 @@ impl StartupPrompt {
                             });
                         });
 
-                        ui.add_space(8.0);
+                        ui.add_space(12.0);
 
-                        if let Some(msg) = &self.status_message {
-                            let alert_bg = if is_dark { Color32::from_rgb(50, 30, 20) } else { Color32::from_rgb(255, 242, 235) };
-                            let alert_color = Color32::from_rgb(225, 95, 30);
-                            egui::Frame::new()
-                                .fill(alert_bg)
-                                .stroke(egui::Stroke::new(1.0, alert_color))
-                                .corner_radius(egui::CornerRadius::ZERO)
-                                .inner_margin(egui::Margin::symmetric(10, 6))
-                                .show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.label(RichText::new(msg).size(12.0).color(alert_color));
-                                });
-                            ui.add_space(4.0);
-                        }
+                        // The versions, in a soft pill.
+                        egui::Frame::new().fill(colors.soft).corner_radius(CornerRadius::same(255)).inner_margin(egui::Margin::symmetric(12, 4)).show(
+                            ui,
+                            |ui| {
+                                let versions = format!("Version {} (vous avez la {})", self.release.version_label(), self.running_version);
+                                ui.label(RichText::new(versions).size(12.0).color(colors.accent));
+                            },
+                        );
+
+                        ui.add_space(8.0);
 
                         if self.is_installing {
                             ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.label(RichText::new("Downloading and installing update…").size(12.0).color(text_primary));
+                                ui.add(egui::Spinner::new().color(TEAL));
+                                ui.label(RichText::new("Téléchargement et installation de la mise à jour…").size(13.0).color(colors.text));
                             });
                         } else {
-                            let desc =
-                                format!("{} {} is available with the latest features and bug fixes.", self.app.name, self.release.version_label());
-                            ui.label(RichText::new(desc).size(12.5).color(text_muted));
+                            let desc = format!(
+                                "{} {} est disponible, avec les dernières améliorations et corrections. Vos documents ne sont pas touchés.",
+                                self.app.name,
+                                self.release.version_label()
+                            );
+                            ui.label(RichText::new(desc).size(13.0).color(colors.muted));
                         }
 
-                        ui.add_space(10.0);
-                        let (hairline_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
-                        ui.painter().hline(hairline_rect.x_range(), hairline_rect.top(), egui::Stroke::new(1.0, border_color));
-                        ui.add_space(8.0);
+                        if let Some(msg) = &self.status_message {
+                            ui.add_space(6.0);
+                            let (bg, fg) = if self.status_is_error { (colors.alert_bg, colors.alert_text) } else { (colors.info_bg, colors.info_text) };
+                            egui::Frame::new().fill(bg).corner_radius(CornerRadius::same(10)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(RichText::new(msg).size(12.5).color(fg));
+                            });
+                        }
 
-                        // Footer actions
+                        ui.add_space(16.0);
+
+                        // Footer: what's new, then the actions.
                         ui.horizontal(|ui| {
-                            let what_new = egui::Hyperlink::from_label_and_url(
-                                RichText::new("What's new").size(11.5).color(accent_color),
-                                &self.release.html_url,
-                            );
+                            let what_new = egui::Hyperlink::from_label_and_url(RichText::new("Voir les nouveautés").size(12.5).color(colors.accent), &self.release.html_url);
                             ui.add(what_new);
 
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let primary = |label: &str| {
+                                    egui::Button::new(RichText::new(label).size(13.0).strong().color(Color32::WHITE))
+                                        .fill(TEAL)
+                                        .stroke(Stroke::NONE)
+                                        .corner_radius(CornerRadius::same(8))
+                                        .min_size(Vec2::new(0.0, 34.0))
+                                };
+                                let secondary = |label: &str| {
+                                    egui::Button::new(RichText::new(label).size(13.0).color(colors.text))
+                                        .fill(colors.card)
+                                        .stroke(Stroke::new(1.0, colors.border))
+                                        .corner_radius(CornerRadius::same(8))
+                                        .min_size(Vec2::new(0.0, 34.0))
+                                };
                                 if self.is_installing {
-                                    let dismiss_btn = egui::Button::new(RichText::new("DISMISS").size(10.5).monospace().color(text_muted))
-                                        .stroke(egui::Stroke::new(1.0, border_color))
-                                        .corner_radius(egui::CornerRadius::ZERO)
-                                        .min_size(Vec2::new(72.0, 26.0));
-                                    if ui.add(dismiss_btn).clicked() {
+                                    if ui.add(secondary("Masquer")).clicked() {
                                         response = StartupPromptResponse::Later;
                                     }
                                 } else {
-                                    if self.is_self_updating {
-                                        let update_btn = egui::Button::new(
-                                            RichText::new("UPDATE AND RESTART").size(10.5).strong().monospace().color(Color32::WHITE),
-                                        )
-                                        .fill(accent_color)
-                                        .corner_radius(egui::CornerRadius::ZERO)
-                                        .min_size(Vec2::new(140.0, 26.0));
-                                        if ui.add(update_btn).clicked() {
-                                            response = StartupPromptResponse::UpdateAndRestart;
-                                        }
+                                    let (label, choice) = if self.is_self_updating {
+                                        ("Mettre à jour et redémarrer", StartupPromptResponse::UpdateAndRestart)
                                     } else {
-                                        let dl_btn =
-                                            egui::Button::new(RichText::new("DOWNLOAD").size(10.5).strong().monospace().color(Color32::WHITE))
-                                                .fill(accent_color)
-                                                .corner_radius(egui::CornerRadius::ZERO)
-                                                .min_size(Vec2::new(90.0, 26.0));
-                                        if ui.add(dl_btn).clicked() {
-                                            response = StartupPromptResponse::Download;
-                                        }
+                                        ("Télécharger", StartupPromptResponse::Download)
+                                    };
+                                    if ui.add(primary(label)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                        response = choice;
                                     }
-
-                                    let later_btn = egui::Button::new(RichText::new("LATER").size(10.5).monospace().color(text_primary))
-                                        .stroke(egui::Stroke::new(1.0, border_color))
-                                        .corner_radius(egui::CornerRadius::ZERO)
-                                        .min_size(Vec2::new(65.0, 26.0));
-                                    if ui.add(later_btn).clicked() {
+                                    let later = ui.add(secondary("Plus tard"));
+                                    if later.hovered() {
+                                        ui.painter().rect_stroke(later.rect, CornerRadius::same(8), Stroke::new(1.0, colors.accent), egui::StrokeKind::Inside);
+                                    }
+                                    if later.clicked() {
                                         response = StartupPromptResponse::Later;
                                     }
                                 }
@@ -205,14 +282,28 @@ impl StartupPrompt {
     }
 }
 
+/// Lusk Texte : the app's icon (`App::icon_png`) as a texture, decoded once.
+fn icon_texture(ctx: &egui::Context, app: &App) -> Option<egui::TextureHandle> {
+    let png = app.icon_png?;
+    let id = egui::Id::unique(("craft_update.icon", app.id));
+    if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(texture);
+    }
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgba8();
+    let size = [image.width() as usize, image.height() as usize];
+    let texture = ctx.load_texture("craft_update_icon", egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw()), egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    Some(texture)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::suite::PHOTOCRAFT;
     use egui::{Context, Event, FullOutput, Key, Modifiers, RawInput, Rect};
 
-    const DARK_CARD: Color32 = Color32::from_rgb(26, 26, 28);
-    const DARK_STATUS: Color32 = Color32::from_rgb(50, 30, 20);
+    const DARK_CARD: Color32 = Color32::from_rgb(0x22, 0x2A, 0x2B);
+    const DARK_STATUS: Color32 = Color32::from_rgb(0x3D, 0x2A, 0x1E);
 
     fn screen() -> Rect {
         Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 480.0))
@@ -236,6 +327,7 @@ mod tests {
             is_self_updating,
             open: true,
             status_message: None,
+            status_is_error: false,
             is_installing: false,
         }
     }
@@ -312,20 +404,18 @@ mod tests {
         let painted = painted_text(&output);
         for expected in [
             "PhotoCraft",
-            "UPDATE",
-            "v0.1.0 to 0.2.0",
-            "PhotoCraft 0.2.0 is available with the latest features and bug fixes.",
-            "What's new",
-            "DOWNLOAD",
-            "LATER",
+            "Nouvelle version disponible",
+            "Version 0.2.0 (vous avez la 0.1.0)",
+            "PhotoCraft 0.2.0 est disponible",
+            "Voir les nouveautés",
+            "Télécharger",
+            "Plus tard",
         ] {
             assert!(painted.contains(expected), "missing {expected:?} in painted text {painted:?}");
         }
-        assert!(!painted.contains("UPDATE AND RESTART"), "download branch must not offer the self-update button: {painted:?}");
-        // No glyph that a font might lack: apps that panic on a missing glyph would take the prompt down (#343).
-        assert!(painted.is_ascii(), "the prompt paints a non-ASCII character: {painted:?}");
+        assert!(!painted.contains("Mettre à jour et redémarrer"), "download branch must not offer the self-update button: {painted:?}");
         let fills = rect_fills(&output);
-        let backdrop = fills.iter().any(|(rect, fill)| *fill == Color32::from_black_alpha(150) && rect.size() == screen().size());
+        let backdrop = fills.iter().any(|(rect, fill)| *fill == Color32::from_black_alpha(90) && rect.size() == screen().size());
         assert!(backdrop, "modal backdrop missing: {fills:?}");
         let card = fills.iter().any(|(_, fill)| *fill == DARK_CARD);
         assert!(card, "dialog card missing: {fills:?}");
@@ -342,9 +432,9 @@ mod tests {
         assert_eq!(response, StartupPromptResponse::Pending);
         assert!(prompt.open);
         let painted = painted_text(&output);
-        assert!(painted.contains("UPDATE AND RESTART"), "self-update button missing: {painted:?}");
-        assert!(painted.contains("LATER"), "dismiss button missing: {painted:?}");
-        assert!(!painted.contains("DOWNLOAD"), "self-updating copy must not offer the manual download button: {painted:?}");
+        assert!(painted.contains("Mettre à jour et redémarrer"), "self-update button missing: {painted:?}");
+        assert!(painted.contains("Plus tard"), "dismiss button missing: {painted:?}");
+        assert!(!painted.contains("Télécharger"), "self-updating copy must not offer the manual download button: {painted:?}");
         let card = rect_fills(&output).iter().any(|(_, fill)| *fill == DARK_CARD);
         assert!(card, "dialog card missing");
     }
@@ -354,7 +444,7 @@ mod tests {
         let ctx = dark_context();
         let mut prompt = prompt_for(true);
         prompt.is_installing = true;
-        prompt.status_message = Some("Couldn't reach GitHub".to_string());
+        prompt.warn("GitHub est injoignable");
         // A new Area first measures itself invisibly; inspect the following visible frame.
         let (sizing, _) = frame(&ctx, &mut prompt, Vec::new());
         assert_eq!(sizing, StartupPromptResponse::Pending);
@@ -362,10 +452,10 @@ mod tests {
         assert_eq!(response, StartupPromptResponse::Pending);
         assert!(prompt.open);
         let painted = painted_text(&output);
-        for expected in ["PhotoCraft", "Downloading and installing update…", "Couldn't reach GitHub", "DISMISS", "What's new"] {
+        for expected in ["PhotoCraft", "Téléchargement et installation de la mise à jour…", "GitHub est injoignable", "Masquer", "Voir les nouveautés"] {
             assert!(painted.contains(expected), "missing {expected:?} in painted text {painted:?}");
         }
-        for absent in ["LATER", "DOWNLOAD", "UPDATE AND RESTART"] {
+        for absent in ["Plus tard", "Télécharger", "Mettre à jour et redémarrer"] {
             assert!(!painted.contains(absent), "unexpected {absent:?} while installing: {painted:?}");
         }
         let fills = rect_fills(&output);
