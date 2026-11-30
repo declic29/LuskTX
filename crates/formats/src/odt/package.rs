@@ -90,12 +90,18 @@ fn styles_xml(pages: &[(String, wordcraft_doc::SectionProps)], body_font: &str, 
         let (top, header_h) = if header { split(sec.margin_top, sec.header) } else { (sec.margin_top, 0.0) };
         let (bottom, footer_h) = if footer { split(sec.margin_bottom, sec.footer) } else { (sec.margin_bottom, 0.0) };
         let header_style = if header {
-            format!("<style:header-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-bottom=\"0pt\"/></style:header-style>", pt(header_h))
+            format!(
+                "<style:header-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-bottom=\"0pt\"/></style:header-style>",
+                pt(header_h)
+            )
         } else {
             String::new()
         };
         let footer_style = if footer {
-            format!("<style:footer-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-top=\"0pt\"/></style:footer-style>", pt(footer_h))
+            format!(
+                "<style:footer-style><style:header-footer-properties fo:min-height=\"{}\" fo:margin-top=\"0pt\"/></style:footer-style>",
+                pt(footer_h)
+            )
         } else {
             String::new()
         };

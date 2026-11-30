@@ -1356,7 +1356,9 @@ fn a_png_too_big_to_decode_whole_is_shrunk_as_it_is_read() {
 #[test]
 fn a_jpeg_too_big_to_decode_whole_is_read_smaller() {
     let mut buf = Vec::new();
-    image::RgbImage::from_pixel(400, 300, image::Rgb([200, 100, 50])).write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Jpeg).unwrap();
+    image::RgbImage::from_pixel(400, 300, image::Rgb([200, 100, 50]))
+        .write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Jpeg)
+        .unwrap();
     let pm = crate::media::decode_jpeg_shrunk(&buf, 20_000).expect("shrunk");
     assert_eq!((pm.width(), pm.height()), (200, 150));
     let px = pm.data()[150 * 100 + 100];
