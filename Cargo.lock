@@ -6763,7 +6763,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "arboard",
  "chrono",
@@ -6799,7 +6799,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-cli"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "serde_json",
  "sys-locale",
@@ -6812,11 +6812,11 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-control-key"
-version = "1.1.5"
+version = "1.1.6"
 
 [[package]]
 name = "wordcraft-doc"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "base64 0.23.1",
  "log",
@@ -6830,7 +6830,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-docbin"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "cfb",
  "chrono",
@@ -6847,7 +6847,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-docx"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -6871,7 +6871,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-engine"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "cfb",
  "chrono",
@@ -6903,7 +6903,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-fonts"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "brotli-decompressor",
  "harfrust 0.13.3",
@@ -6917,7 +6917,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-formats"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "cfb",
  "chardetng",
@@ -6935,7 +6935,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-geom"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "image",
  "serde",
@@ -6943,7 +6943,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-layout"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "image",
  "js-sys",
@@ -6963,7 +6963,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-mcp"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "log",
  "serde_json",
@@ -6975,7 +6975,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-metafile"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "kurbo",
  "thiserror 2.0.21",
@@ -6983,7 +6983,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-pdf"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "chrono",
  "craft-pdf",
@@ -7004,7 +7004,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-proof"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "log",
  "miniz_oxide 0.9.1",
@@ -7014,7 +7014,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-render"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "image",
  "jpeg-decoder",
@@ -7030,7 +7030,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-ui-egui"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "cfb",
  "chrono",
@@ -7061,7 +7061,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-web"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "eframe",
  "egui",
@@ -7080,7 +7080,7 @@ dependencies = [
 
 [[package]]
 name = "wordcraft-zotero"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "log",
  "proptest",
@@ -7254,7 +7254,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "1.1.5"
+version = "1.1.6"
 dependencies = [
  "serde_json",
 ]

@@ -38,6 +38,14 @@ la fenêtre qui propose une nouvelle version parle français, montre l'icône de
 (installée, impossible de télécharger…) sont en français, le détail technique entre parenthèses.
 L'icône est lue avec la bibliothèque `image` (PNG seulement), ajoutée aux dépendances.
 
+## Mise à jour d'une copie installée pour tous les utilisateurs
+
+`src/install.rs` (`reinstall`, marqué « Lusk ») : une copie dans Program Files (Lusk Office les
+installe ainsi) est mise à jour avec `ALLUSERS=1`. Sans cela, le paquet refusait la mise à jour
+(« déjà installé pour tous les utilisateurs ») et l'ancienne version redémarrait en proposant la
+même mise à jour. Les versions plus récentes de craft-update font ce choix elles-mêmes
+(`msi_context`).
+
 ## Mettre à jour la copie
 
 Pour passer à une version plus récente de craft-libs : recopier `crates/update/src` du nouveau

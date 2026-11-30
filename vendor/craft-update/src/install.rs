@@ -1711,9 +1711,34 @@ pub mod windows {
 
     /// Runs the launcher's own new MSI for a self-update, with the same progress window and no
     /// restart as [`run_msi`], and waits for it.
-    pub fn reinstall(msi: &Path) -> Result<(), String> {
-        let status = msi_command(&msiexec(), msi)?.status().map_err(|e| format!("couldn't start the Windows Installer ({e})"))?;
+    ///
+    /// Lusk : in the copy's own context. A copy installed for all users (Lusk Office installs them
+    /// so, in Program Files) is updated with `ALLUSERS=1`; without it the package takes the run
+    /// for an install for one user, which its launch condition refuses ("déjà installé pour tous
+    /// les utilisateurs"), and the old copy came back up asking for the same update. A copy for
+    /// one user leaves `ALLUSERS` unset, as its package expects. Windows asks for an
+    /// administrator itself.
+    pub fn reinstall(msi: &Path, exe: &Path) -> Result<(), String> {
+        let mut command = msi_command(&msiexec(), msi)?;
+        if installed_for_everyone(exe) {
+            command.arg("ALLUSERS=1");
+        }
+        let status = command.status().map_err(|e| format!("couldn't start the Windows Installer ({e})"))?;
         explain(status.code())
+    }
+
+    /// Lusk : whether `exe` is in a Program Files folder, where only an install for all users
+    /// puts it.
+    fn installed_for_everyone(exe: &Path) -> bool {
+        let lower = |p: &Path| p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string();
+        let exe = dunce::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+        let exe = lower(&exe);
+        ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(|dir| lower(Path::new(&dir)))
+            .filter(|dir| !dir.is_empty())
+            .any(|dir| exe.starts_with(&format!("{dir}\\")))
     }
 
     /// Runs `work` once no other Windows Installer job of ours is running (a second one would
