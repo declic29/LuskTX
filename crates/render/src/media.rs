@@ -137,7 +137,7 @@ pub(crate) fn decode_png_shrunk(bytes: &[u8], max_pixels: u64) -> Option<Pixmap>
         y += 1;
         if y.is_multiple_of(k) || y == h {
             let oy = ((y - 1) / k) as usize;
-            for (o, (s, c)) in sums.chunks_exact(4).zip(&counts).enumerate() {
+            for (o, (s, c)) in sums.as_chunks::<4>().0.iter().zip(&counts).enumerate() {
                 let Some(dst) = out.get_mut((oy * ow_us + o) * 4..(oy * ow_us + o) * 4 + 4) else { continue };
                 if *c == 0 || s[3] == 0 {
                     continue;
