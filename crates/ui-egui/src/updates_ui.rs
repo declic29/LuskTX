@@ -21,6 +21,45 @@ pub const LUSK_TEXTE: craft_update::app::App = craft_update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/bzh.lusk.texte.png")),
 };
 
+/// Lusk Texte : the update window's words in the interface language, as Lusk PDF shows them.
+/// French takes Lusk PDF's wording (the shared catalogs lack most of the updater's sentences);
+/// other languages use the catalogs, and English stays as written.
+#[cfg(not(target_arch = "wasm32"))]
+fn translate_update(text: &str, args: &[(&str, &str)]) -> String {
+    let french = (crate::i18n::current().code() == "fr").then(|| french_update(text)).flatten();
+    craft_update::translate::fill(french.unwrap_or_else(|| crate::i18n::t(text)), args)
+}
+
+/// Lusk Texte : the update window in French, word for word as in Lusk PDF.
+#[cfg(not(target_arch = "wasm32"))]
+fn french_update(text: &str) -> Option<&'static str> {
+    Some(match text {
+        "Update" => "Mettre à jour",
+        "by {developer}" => "par {developer}",
+        "v{from} to {to}" => "v{from} vers {to}",
+        "{app} {version} is available with the latest features and bug fixes." => {
+            "{app} {version} est disponible, avec les dernières nouveautés et corrections."
+        }
+        "Downloading and installing update…" => "Téléchargement et installation de la mise à jour…",
+        "What's new" => "Nouveautés",
+        "Update and Restart" => "Mettre à jour et redémarrer",
+        "Download" => "Télécharger",
+        "Later" => "Plus tard",
+        "Dismiss" => "Fermer",
+        "Close" => "Fermer",
+        "Close {app} to finish" => "Fermez {app} pour terminer",
+        "The update could not be installed: {reason}" => "La mise à jour n'a pas pu être installée : {reason}",
+        "Couldn't start the update ({error})" => "Impossible de lancer la mise à jour ({error})",
+        "Save or close your open work first; the update restarts the app." => {
+            "Enregistrez ou fermez d'abord vos documents : la mise à jour redémarre l'application."
+        }
+        "Cannot auto-update this installation type. Please download manually." => {
+            "Ce type d'installation ne se met pas à jour tout seul. Téléchargez la nouvelle version vous-même."
+        }
+        _ => return None,
+    })
+}
+
 pub(crate) struct Runtime {
     #[cfg(not(target_arch = "wasm32"))]
     updater: Updater,
@@ -43,7 +82,7 @@ impl Default for Runtime {
     fn default() -> Self {
         Self {
             #[cfg(not(target_arch = "wasm32"))]
-            updater: Updater::new(&LUSK_TEXTE, env!("CARGO_PKG_VERSION")),
+            updater: Updater::new(&LUSK_TEXTE, env!("CARGO_PKG_VERSION")).with_translator(translate_update),
             #[cfg(not(target_arch = "wasm32"))]
             startup_check: false,
             #[cfg(not(target_arch = "wasm32"))]

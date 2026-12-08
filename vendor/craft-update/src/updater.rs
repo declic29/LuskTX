@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
+use crate::translate::{Translate, english};
 use crate::dialog::{StartupPrompt, StartupPromptResponse};
 use crate::release::Release;
 use crate::{App, Http, Paths, Platform, Stop, check_for_update, self_update};
@@ -55,9 +56,18 @@ pub struct Updater {
     restart: bool,
     /// An update is installed and waits for the app to exit; nothing starts a second one.
     installed: bool,
+    /// Lusk Texte : the app's words for the prompt ([`crate::translate`]); English by default.
+    translate: Translate,
 }
 
 impl Updater {
+    /// Lusk Texte : the updater with the prompt's words in the interface language.
+    #[must_use]
+    pub fn with_translator(mut self, translate: Translate) -> Self {
+        self.translate = translate;
+        self
+    }
+
     pub fn new(app: &'static App, version: impl Into<String>) -> Self {
         Self {
             app,
@@ -71,6 +81,7 @@ impl Updater {
             prompt: None,
             restart: false,
             installed: false,
+            translate: english,
         }
     }
 
@@ -97,7 +108,7 @@ impl Updater {
     /// Opens the startup prompt for a release the app found itself.
     pub fn offer(&mut self, release: Release) {
         if self.install.is_none() && !self.installed {
-            self.prompt = Some(StartupPrompt::new(self.app, release, self.version.clone()));
+            self.prompt = Some(StartupPrompt::new(self.app, release, self.version.clone()).with_translator(self.translate));
         }
     }
 
@@ -152,7 +163,7 @@ impl Updater {
             Ok(Some(release)) => {
                 self.status = Status::Idle;
                 if self.prompt.is_none() && self.install.is_none() && !self.installed {
-                    self.prompt = Some(StartupPrompt::new(self.app, release, self.version.clone()));
+                    self.prompt = Some(StartupPrompt::new(self.app, release, self.version.clone()).with_translator(self.translate));
                 }
             }
             Ok(None) => self.status = if requested { Status::UpToDate } else { Status::Idle },
@@ -196,7 +207,7 @@ impl Updater {
                         self.restart = true;
                         if let Some(prompt) = &mut self.prompt {
                             prompt.is_installing = false;
-                            prompt.inform(installed_message(self.app));
+                            prompt.inform((self.translate)("Close {app} to finish", &[("app", self.app.name)]));
                         }
                     }
                     Err(e) => {
@@ -205,11 +216,11 @@ impl Updater {
                         if self.prompt.is_none()
                             && let Some(release) = release
                         {
-                            self.prompt = Some(StartupPrompt::new(self.app, release, self.version.clone()));
+                            self.prompt = Some(StartupPrompt::new(self.app, release, self.version.clone()).with_translator(self.translate));
                         }
                         if let Some(prompt) = &mut self.prompt {
                             prompt.is_installing = false;
-                            prompt.warn(failure_message(&e));
+                            prompt.warn((self.translate)("The update could not be installed: {reason}", &[("reason", &e)]));
                         }
                     }
                 }
@@ -256,18 +267,18 @@ impl Updater {
         if can_start {
             self.start_install(ctx);
         } else if let Some(prompt) = &mut self.prompt {
-            prompt.warn(format!("Enregistrez ou fermez d'abord vos documents : la mise à jour redémarre {}.", self.app.name));
+            prompt.warn((self.translate)("Save or close your open work first; the update restarts the app.", &[]));
         }
     }
 
     fn start_install(&mut self, ctx: &egui::Context) {
         let Some(prompt) = &mut self.prompt else { return };
         if self.installed {
-            prompt.inform(installed_message(self.app));
+            prompt.inform((self.translate)("Close {app} to finish", &[("app", self.app.name)]));
             return;
         }
         let Some(installed) = self_update::current(self.app) else {
-            prompt.warn("Cette installation ne peut pas se mettre à jour toute seule : téléchargez la nouvelle version.");
+            prompt.warn((self.translate)("Cannot auto-update this installation type. Please download manually.", &[]));
             prompt.is_installing = false;
             return;
         };
@@ -287,32 +298,10 @@ impl Updater {
             Ok(_) => self.install = Some((rx, release)),
             Err(e) => {
                 prompt.is_installing = false;
-                prompt.warn(failure_message(&format!("couldn't start the update ({e})")));
+                prompt.warn((self.translate)("Couldn't start the update ({error})", &[("error", &e.to_string())]));
             }
         }
     }
-}
-
-/// Lusk Texte : the news once the update is installed, in French.
-fn installed_message(app: &App) -> String {
-    format!("La mise à jour est installée. Fermez {} pour terminer : il redémarre tout seul.", app.name)
-}
-
-/// Lusk Texte : why an update failed, in French, with the technical detail for whoever helps.
-fn failure_message(detail: &str) -> String {
-    let lower = detail.to_lowercase();
-    let reason = if lower.contains("http") || lower.contains("connect") || lower.contains("dns") || lower.contains("timed out") || lower.contains("github") {
-        "La mise à jour n'a pas pu être téléchargée. Vérifiez la connexion à Internet, puis réessayez."
-    } else if lower.contains("sha") || lower.contains("checksum") || lower.contains("fingerprint") {
-        "Le fichier téléchargé n'est pas intact : la mise à jour n'a pas été installée. Réessayez plus tard."
-    } else if lower.contains("still running") {
-        "L'application était encore ouverte : la mise à jour n'a pas été installée. Réessayez."
-    } else if lower.contains("can't update itself") || lower.contains("download the new version") {
-        "Cette installation ne peut pas se mettre à jour toute seule : téléchargez la nouvelle version."
-    } else {
-        "La mise à jour n'a pas pu être installée."
-    };
-    format!("{reason}\n(Détail : {detail})")
 }
 
 fn install(app: &'static App, installed: &self_update::Install, mut release: Release, version: &str) -> Result<(), String> {
@@ -431,7 +420,7 @@ mod tests {
         assert!(tx.send(Err("disk full".into())).is_ok());
         u.tick(&ctx);
         let prompt = u.prompt.as_ref().map(|p| (p.is_installing, p.status_message.clone()));
-        assert_eq!(prompt, Some((false, Some("La mise à jour n'a pas pu être installée.\n(Détail : disk full)".into()))));
+        assert_eq!(prompt, Some((false, Some("The update could not be installed: disk full".into()))));
         assert!(u.prompt.as_ref().is_some_and(|p| p.status_is_error));
         assert!(u.install.is_none());
     }
