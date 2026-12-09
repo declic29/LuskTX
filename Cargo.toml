@@ -104,6 +104,9 @@ dbg_macro = "warn"
 todo = "warn"
 too_many_arguments = "deny"
 type_complexity = "allow"
+# Lusk Texte : clippy 1.100 étend cette règle de style aux index de champs (`t.rows[r]`) et
+# signale des dizaines de boucles `for r in 0..n` des tests ; elles sont correctes, on la coupe.
+needless_range_loop = "allow"
 
 # Line tables keep file and line in panics and backtraces; full debug info
 # for every test binary and dependency would multiply the target dir size.
