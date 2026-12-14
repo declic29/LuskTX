@@ -321,7 +321,13 @@ pub fn current() -> Lang {
 
 /// Does `lang` have a translation for this string? (English never does: it is the source.)
 pub fn has(lang: Lang, s: &str) -> bool {
-    lang.i18n().get(lang.lang, "", s).is_some()
+    lang.i18n().get(lang.lang, "", s).is_some() || lusk(lang, s).is_some()
+}
+
+/// Lusk Texte : la traduction de `s` que Lusk Texte ajoute au catalogue partagé
+/// ([`lusk_fr`], en français seulement).
+fn lusk(lang: Lang, s: &str) -> Option<&'static str> {
+    if lang.code() == "fr" { lusk_fr::get(s) } else { None }
 }
 
 /// `s` in the current language ([`tr`] with [`current`]).
@@ -341,7 +347,13 @@ pub fn trc<'a>(lang: Lang, context: &str, s: &'a str) -> &'a str {
     if pseudo::on() {
         return I18N.tc(craft_i18n::Lang::PSEUDO, context, s);
     }
-    lang.i18n().tc(lang.lang, context, s)
+    let out = lang.i18n().tc(lang.lang, context, s);
+    if out == s
+        && let Some(fr) = lusk(lang, s)
+    {
+        return fr;
+    }
+    out
 }
 
 /// `s`'s translation for `context` in the current language, with no fallback to the plain row
@@ -399,7 +411,7 @@ pub fn tr(lang: Lang, s: &str) -> &str {
             return branded(lang, s, || text);
         }
     }
-    out
+    lusk(lang, s).unwrap_or(out)
 }
 
 /// Lusk Texte : the renamed translation of `s` in `lang`, made once and kept for the rest of the
@@ -481,6 +493,7 @@ pub(crate) fn catalogs_embedded() -> bool {
 
 #[cfg(test)]
 mod audit;
+mod lusk_fr;
 #[cfg(test)]
 pub(crate) mod pseudo;
 #[cfg(test)]
