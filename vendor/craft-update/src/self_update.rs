@@ -197,9 +197,16 @@ fn detect(app: &App, exe: &Path) -> Option<Install> {
     // The MSI installs per user, into the folder chosen in its wizard (which it records in the
     // registry) or by default %LOCALAPPDATA%\Programs\<App Name>.
     let canonical = |p: PathBuf| p.canonicalize().unwrap_or(p);
-    let recorded = msi_install_dir(app).map(canonical);
-    let default = crate::folders::data_local_dir().map(|d| canonical(d.join("Programs").join(app.name)));
-    if [recorded, default].into_iter().flatten().any(|d| d == dir) {
+    let here = canonical(dir.to_path_buf());
+    let default = crate::folders::data_local_dir().map(|d| d.join("Programs").join(app.name));
+    if msi_install_dirs(app).into_iter().chain(default).map(canonical).any(|d| d == here) {
+        return Some(Install::Msi(exe.to_path_buf()));
+    }
+    // Lusk : any copy the Windows Installer registered for this app, for one user or for everyone
+    // (Lusk Office installs it for everyone, in Program Files). Without this, such a copy was
+    // taken for a portable one and the update looked for a .zip the releases don't have.
+    let this = canonical(exe.to_path_buf());
+    if crate::detect::windows::msi_installs(app).into_iter().filter_map(|m| m.exe).map(canonical).any(|e| e == this) {
         return Some(Install::Msi(exe.to_path_buf()));
     }
     if exe.is_file() {
@@ -208,16 +215,22 @@ fn detect(app: &App, exe: &Path) -> Option<Install> {
     None
 }
 
-/// The folder the MSI installed into, as it records it.
+/// The folders the MSI installed into, as it records them: for the current user, and for everyone
+/// (Lusk : an install for all users records it under `HKEY_LOCAL_MACHINE`, as its `HKMU` keys go
+/// there; only the current user's was read).
 #[cfg(windows)]
-fn msi_install_dir(app: &App) -> Option<PathBuf> {
+fn msi_install_dirs(app: &App) -> Vec<PathBuf> {
     use winreg::RegKey;
-    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
     let subkey = format!(r"Software\Learning Machines LLC\{}", app.name);
-    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(&subkey).ok()?;
-    let dir: String = key.get_value("InstallDir").ok()?;
-    let dir = dir.trim();
-    (!dir.is_empty()).then(|| PathBuf::from(dir))
+    let read = |key: std::io::Result<RegKey>| -> Option<PathBuf> {
+        let dir: String = key.ok()?.get_value("InstallDir").ok()?;
+        let dir = dir.trim();
+        (!dir.is_empty()).then(|| PathBuf::from(dir))
+    };
+    let user = read(RegKey::predef(HKEY_CURRENT_USER).open_subkey(&subkey));
+    let machine = [KEY_WOW64_64KEY, KEY_WOW64_32KEY].map(|view| read(RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(&subkey, KEY_READ | view)));
+    user.into_iter().chain(machine.into_iter().flatten()).collect()
 }
 
 #[cfg(target_os = "linux")]
