@@ -2,10 +2,11 @@
 //! program (`assets/dictionaries/fr`); an installed one (`hunspell::search_dirs`) serves only if
 //! the built-in one can't be read. Elisions (`l'homme`, `qu'il`, `aujourd'hui`) are accepted whole or as an elided
 //! prefix plus a known word. Suggestions are single edits (accents first) kept when the
-//! dictionary knows the result. Grammar is limited to generic repeated-word and spacing checks
-//! with French messages; hyphenation uses the bundled French patterns ([`crate::hyphen::Patterns::fr`]).
+//! dictionary knows the result. Grammar: repeated words and spacing, and Lusk Texte's French rules
+//! (conjugation, agreement in number, homophones: `regles`); hyphenation uses the bundled French patterns ([`crate::hyphen::Patterns::fr`]).
 
 pub mod grammar;
+mod regles;
 mod suggest;
 
 use std::sync::{Arc, RwLock};

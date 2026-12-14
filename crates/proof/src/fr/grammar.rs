@@ -1,5 +1,5 @@
-//! Generic repeated-word and spacing checks with French messages. No French-specific grammar
-//! rules are inferred. French writes a (non-breaking) space before `:`, `;`, `!` and `?`, so
+//! Generic repeated-word and spacing checks with French messages, and Lusk Texte's French rules
+//! ([`super::regles`]). French writes a (non-breaking) space before `:`, `;`, `!` and `?`, so
 //! those are never flagged; a space before a comma or a full stop is.
 
 use crate::{Issue, IssueKind, ProofLang, words};
@@ -15,6 +15,8 @@ pub fn check(text: &str) -> Vec<Issue> {
     let mut issues = Vec::new();
     repeated_words(text, &words(text), &mut issues);
     spaces(text, &mut issues);
+    // Lusk Texte : les règles de grammaire française (conjugaison, accords, homophones).
+    super::regles::check(text, &super::dictionary(), &mut issues);
     issues.sort_by_key(|i| (i.start, i.end));
     issues
 }
