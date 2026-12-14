@@ -282,6 +282,8 @@ jobs:
         # Le module de mise à jour (craft-update) cherche le fichier à installer sous le nom
         # technique de l'application (wordcraft-<version>-…), pas sous Lusk-Texte-<version>-… : sans ces
         # copies, il trouve la nouvelle version mais refuse de l'installer (« has no … »).
+        # Depuis la 1.1.11, il accepte aussi les noms Lusk-Texte-… : ces copies ne servent plus qu'aux
+        # copies installées en 1.1.10 ou avant. À retirer quand plus personne ne les utilise.
         run: |
           for f in Lusk-Texte-"$VERSION"-*; do
             [ -e "$f" ] || continue

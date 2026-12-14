@@ -328,7 +328,10 @@ pub fn update(
     {
         return Err(format!("{} {} is not newer than currently running version {}", app.name, release.version_label(), cur_v));
     }
-    let (asset, _) = pick_asset(release, &[app.id], platform, &[install.kind()])
+    // Lusk : every name the app's files have had (`wordcraft-…` and `Lusk-Texte-…`), as the rest of
+    // the crate already accepts; only `wordcraft-…` was looked for here.
+    let stems: Vec<&str> = app.stems().collect();
+    let (asset, _) = pick_asset(release, &stems, platform, &[install.kind()])
         .ok_or_else(|| format!("{} {} has no {} for {}", app.name, release.version_label(), install.kind().label(), platform.label()))?;
     let asset = asset.clone();
     crate::install::bind_artifact_version(app, release, &asset)?;
