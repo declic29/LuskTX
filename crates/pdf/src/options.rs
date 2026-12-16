@@ -50,6 +50,10 @@ pub struct PdfOptions {
     /// Write page labels (i, ii… for pages numbered in roman numerals), so a PDF viewer shows
     /// the book's own page numbers.
     pub page_labels: bool,
+    /// Write the document's links (web addresses, cross-references, table of contents) as
+    /// clickable link annotations. Lusk Texte : off for printing, where they do nothing and the
+    /// printing module refuses to fit a page with annotations to the paper.
+    pub links: bool,
 }
 
 impl Default for PdfOptions {
@@ -67,6 +71,7 @@ impl Default for PdfOptions {
             bleed: 0.0,
             trim_inset: 0.0,
             page_labels: false,
+            links: true,
         }
     }
 }

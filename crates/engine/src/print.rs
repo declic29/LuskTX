@@ -170,6 +170,10 @@ impl Session {
             include_markup: markup.markup,
             comments: markup.comments,
             paper,
+            // Lusk Texte : no clickable links on paper. The printing module shrinks the pages to
+            // the printer's paper, and refuses a page with annotations ("flatten page annotations
+            // before using shrink-to-fit"): a document with a web address could not print.
+            links: false,
             ..Default::default()
         };
         let bytes = wordcraft_pdf::export_layout(&self.doc, &lay, &opts).map_err(|e| CmdError::Failed(e.to_string()))?;
@@ -234,6 +238,9 @@ mod tests {
             assert!(one.len() < all.len());
         }
         assert!(s.print_pdf(&json!({"pages": "9999"})).is_err());
+        // Lusk Texte : the sample's links (a website, "back to top") are not written for printing:
+        // the printing module refuses to fit a page with annotations to the paper.
+        assert!(!all.windows(7).any(|w| w == b"/Annots"), "no annotations in a print job");
         let r = s.run("file.printPdf", &json!({})).is_err();
         assert!(r, "printPdf needs a path");
     }

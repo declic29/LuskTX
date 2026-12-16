@@ -201,6 +201,10 @@ fn exports_pages_text_and_structure() {
     assert!(raw.contains("/ToUnicode"));
     assert!(raw.contains("/URI (https://example.com/)") || raw.contains("/URI(https://example.com/)"), "URL link");
     assert!(raw.contains("/Subtype /Link") || raw.contains("/Subtype/Link"));
+    // Lusk Texte : printing writes no links, so the printing module can fit the pages to the paper.
+    let printed = String::from_utf8_lossy(&export(&d, &PdfOptions { compress: false, links: false, ..Default::default() }).unwrap()).into_owned();
+    assert!(!printed.contains("/Annots") && !printed.contains("/Subtype /Link") && !printed.contains("/Subtype/Link"), "no links on paper");
+    assert!(printed.contains("back to top") || squash(&extract_text(printed.as_bytes()).concat()).contains("back to top"), "the link's text stays");
     assert!(raw.contains("/Outlines"), "outline");
     assert!(raw.contains("Introduction"));
     assert!(raw.contains("/StructTreeRoot"), "tagged");
