@@ -160,6 +160,35 @@ pub fn is_correct_with_options(word: &str, opts: &crate::Options) -> bool {
 }
 
 /// [`is_correct`] against a given dictionary (an empty one accepts everything).
+/// Lusk Texte : whether `text` is French, for a paragraph marked English (Word marks text typed
+/// in a program set to English `en-US`, whatever its language). French when, of its plain words
+/// (letters only, not in capitals), the French dictionary knows at least seven in ten and
+/// clearly more than the English one: "the assembly" stays English, "l'assemblée générale
+/// adopte les statuts" is French. Three words at least: a name or a short title says too little.
+pub fn looks_french(text: &str) -> bool {
+    let d = dictionary();
+    if d.is_empty() {
+        return false;
+    }
+    let english = crate::Options { ignore_uppercase: false, ignore_numbers: false, ignore_internet: false, detect_language: false };
+    let (mut total, mut fr, mut en) = (0usize, 0usize, 0usize);
+    for (a, b) in crate::words(text) {
+        let Some(w) = text.get(a..b) else { continue };
+        let w = w.trim_matches(|c: char| !c.is_alphabetic());
+        // Plain words only: no digits or symbols, not in capitals (`LUSK`, `DAOULAS`).
+        if w.chars().count() < 2 || !w.chars().all(|c| c.is_alphabetic() || matches!(c, '\'' | '’' | '-')) || !w.chars().any(char::is_lowercase) {
+            continue;
+        }
+        total += 1;
+        fr += usize::from(is_correct_with(&d, w));
+        en += usize::from(crate::is_correct_with(w, &english));
+        if total >= 40 {
+            break;
+        }
+    }
+    total >= 3 && fr * 10 >= total * 7 && fr >= en + (total / 4).max(2)
+}
+
 pub fn is_correct_with(d: &AffixDict, word: &str) -> bool {
     check(d, word, &crate::Options::default())
 }
@@ -243,5 +272,38 @@ mod tests {
     #[test]
     fn no_dictionary_accepts_everything() {
         assert!(is_correct_with(&AffixDict::default(), "bonjuor"));
+    }
+
+    /// Lusk Texte : a French paragraph marked English (a file from a program set to English) is
+    /// checked in French; English stays English; the preference can turn it off.
+    #[test]
+    fn a_french_paragraph_marked_english_is_checked_in_french() {
+        let opts = crate::Options::default();
+        let spelling = |text: &str, opts: &crate::Options| -> Vec<String> {
+            crate::check_text_with(text, &[(0..text.len(), crate::ProofLang::En)], opts, false, false)
+                .into_iter()
+                .filter(|i| i.kind == crate::IssueKind::Spelling)
+                .map(|i| text[i.start..i.end].to_string())
+                .collect()
+        };
+        for text in [
+            "Procès-verbal de l’assemblée générale constitutive du 26 septembre 2026",
+            "Le président de séance met à la disposition des présents le projet de statuts de l’association.",
+            "Enfin, le président expose les motifs de l’association et commente le projet de statuts.",
+            "Les membres du conseil ainsi désignés acceptent leurs fonctions",
+        ] {
+            assert!(looks_french(text), "{text}");
+            assert!(spelling(text, &opts).is_empty(), "{text}: {:?}", spelling(text, &opts));
+        }
+        // Without detection, it is checked in English, as the file says.
+        let off = crate::Options { detect_language: false, ..opts };
+        assert!(spelling("Les membres du conseil ainsi désignés acceptent leurs fonctions", &off).len() >= 4);
+        // A real French typo is still found once the paragraph is French.
+        assert_eq!(spelling("Les membres du conseil ainsi désignés acceptent leurs fonctoins", &opts), ["fonctoins"]);
+        // English stays English, with its typos found in English.
+        for text in ["The general assembly adopts the statutes and the board accepts its duties.", "Association LUSK", "Philippe Marin"] {
+            assert!(!looks_french(text), "{text}");
+        }
+        assert_eq!(spelling("The general assembly adopts the statutes and the board acepts its duties.", &opts), ["acepts"]);
     }
 }

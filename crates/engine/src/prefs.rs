@@ -91,6 +91,7 @@ impl Prefs {
             ignore_uppercase: self.ignore_uppercase,
             ignore_numbers: self.ignore_numbers,
             ignore_internet: self.ignore_internet,
+            detect_language: self.detect_language,
         }
     }
 }

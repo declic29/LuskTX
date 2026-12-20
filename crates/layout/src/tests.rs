@@ -7949,14 +7949,19 @@ fn list_item_first_word_gets_no_capital_squiggle() {
 fn unproofed_languages_and_no_proof_runs_are_not_marked() {
     // A tiny synthetic Polish dictionary (real ones are installed on the system, not bundled).
     wordcraft_proof::pl::install_dictionary("SET UTF-8\nSFX B Y 1\nSFX B y ego y\n", "2\nkonstytucyjny/B\npłynie\n").unwrap();
-    let opts = LayoutOptions { proofing: true, ..LayoutOptions::default() };
-    let issues = |d: &Document| -> usize {
-        let l = layout(d, &mut LayoutCache::new(), &opts);
+    // Lusk Texte : without "Detect language automatically", the document's language decides
+    // alone; with it (the default), French text in an English document is checked in French.
+    let no_detect = wordcraft_proof::Options { detect_language: false, ..Default::default() };
+    let opts = LayoutOptions { proofing: true, proof: crate::ProofOptions { spelling: no_detect, ..Default::default() }, ..LayoutOptions::default() };
+    let count = |d: &Document, opts: &LayoutOptions| -> usize {
+        let l = layout(d, &mut LayoutCache::new(), opts);
         l.pages[0].items.iter().map(|i| if let Placed::Lines { para, .. } = i { para.issues.len() } else { 0 }).sum()
     };
+    let issues = |d: &Document| count(d, &opts);
     let text = "Nous écrivons beaucoup aujourd'hui.";
     let mut d = Document::from_text(text);
     assert!(issues(&d) > 0, "French words are English misspellings in an English document");
+    assert_eq!(count(&d, &LayoutOptions { proofing: true, ..LayoutOptions::default() }), 0, "detected as French");
     d.styles.default_chr.lang = Some("fr-FR".into());
     assert_eq!(issues(&d), 0, "no French dictionary: no marks");
     d.styles.default_chr.lang = Some("pl-PL".into());

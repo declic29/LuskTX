@@ -90,11 +90,15 @@ pub struct Options {
     pub ignore_numbers: bool,
     /// Web and email addresses and file paths (`https://…`, `a@b.org`, `www.…`) are skipped.
     pub ignore_internet: bool,
+    /// Lusk Texte : File › Options › Language, "Detect language automatically". A paragraph
+    /// marked English but written in French (a file made with a program set to English) is
+    /// checked in French ([`fr::looks_french`]).
+    pub detect_language: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ignore_uppercase: true, ignore_numbers: true, ignore_internet: true }
+        Options { ignore_uppercase: true, ignore_numbers: true, ignore_internet: true, detect_language: true }
     }
 }
 
@@ -897,6 +901,12 @@ pub fn check_text_with(text: &str, spans: &[(Range<usize>, ProofLang)], opts: &O
             *l = ProofLang::Other;
         }
         ProofLang::Other
+    } else if opts.detect_language && merged.iter().all(|(_, l)| l.is_english()) && fr::looks_french(text) {
+        // Lusk Texte : a paragraph marked English (or not marked) but written in French is French.
+        for (_, l) in merged.iter_mut() {
+            *l = ProofLang::Fr;
+        }
+        ProofLang::Fr
     } else {
         ProofLang::En
     };
@@ -1792,7 +1802,7 @@ mod tests {
         let t = "SENTENSE helo2 www.exampel.org";
         let bad = |o: Options| check_spelling_with(t, &o).iter().map(|i| t[i.start..i.end].to_string()).collect::<Vec<_>>();
         assert!(bad(Options::default()).is_empty(), "Word's defaults skip all three");
-        let all = Options { ignore_uppercase: false, ignore_numbers: false, ignore_internet: false };
+        let all = Options { ignore_uppercase: false, ignore_numbers: false, ignore_internet: false, detect_language: false };
         assert_eq!(bad(all), ["SENTENSE", "helo2", "www", "exampel"]);
         assert_eq!(bad(Options { ignore_uppercase: false, ..Options::default() }), ["SENTENSE"]);
         assert!(is_correct_with("NASA", &all), "capitals that are a word stay correct");
