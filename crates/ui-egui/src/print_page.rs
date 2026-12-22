@@ -167,11 +167,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 // #2958: as in Word, the page's action leads the settings, in the accent the app
                 // gives a dialog's primary button: the first thing seen, and plainly a button
                 // that prints now rather than one more setting in the list below.
-                if hook
-                    && ui
-                        .add_enabled(!native || app.printing.ready(), crate::widgets::primary_button(ui, tl!("Print")).min_size(vec2(320.0, 34.0)))
-                        .clicked()
-                {
+                // Lusk Texte : a square tile with a large printer and "Print" under it, in the accent.
+                if hook && print_tile(ui, !native || app.printing.ready()).clicked() {
                     let params = app.ui.print.params();
                     let _ = app.run("ui.print", params);
                 }
@@ -181,7 +178,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     }
                     app.ui.print.copies = app.printing.settings.copies;
                 } else if hook {
-                    ui.label(tl!("Send the document straight to the system print dialog, or save a copy in another format below."));
+                    ui.label(tl!("Send the document straight to the system print dialog."));
                     ui.label(
                         egui::RichText::new(tl!("The printer, two-sided printing and pages per sheet are chosen in that dialog.")).color(t.text_dim),
                     );
@@ -247,13 +244,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         ui.label(egui::RichText::new(e.to_string()).color(t.red));
                     }
                 }
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
-                if hook {
-                    ui.label(tl!("Or save a copy in another format:"));
+                // Lusk Texte : the other formats are on the Export page, not repeated here; they stay
+                // here only where nothing prints (the copy is then the way to print).
+                if !hook {
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(4.0);
+                    export_formats(app, ui);
                 }
-                export_formats(app, ui);
             });
         });
         ui.add_space(24.0);
@@ -350,26 +348,67 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
 /// The export "format" of a Word 2003 XML Document: an `.xml` file saved with `format: "wordml2003"`.
 pub(crate) const EXPORT_WORD_2003: &str = "wordml2003";
 
-/// The "save a copy" formats (File › Export, and below the settings on the Print page).
+/// The "save a copy" formats (File › Export). Lusk Texte : each one with its file icon, a sheet
+/// with its format's initials on a band in its usual colour (the red of PDF, Word's blue…); not
+/// the publishers' logos, which are their trademarks.
 pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
-    for (label, ext) in [
-        ("PDF document (*.pdf)", "pdf"),
-        ("Word document (*.docx)", "docx"),
-        ("Word XML Document (*.xml)", "xml"),
-        ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003),
-        ("OpenDocument Text (*.odt)", "odt"),
-        ("Rich Text Format (*.rtf)", "rtf"),
-        ("Web page (*.html)", "html"),
-        ("Markdown (*.md)", "md"),
-        ("LaTeX (*.tex)", "tex"),
-        ("Plain text (*.txt)", "txt"),
-        ("Page image (*.png)", "png"),
-    ] {
-        if ui.add(egui::Button::new(egui::RichText::new(tl!(label)).font(medium(13.5))).min_size(vec2(320.0, 34.0))).clicked() {
+    for (label, ext, tag, colour) in EXPORT_FORMATS {
+        if format_row(ui, tl!(label), tag, colour).clicked() {
             app.export_dialog(ext);
         }
         ui.add_space(4.0);
     }
+}
+
+/// Lusk Texte : the formats, their file extension, the initials and colour of their icon.
+const EXPORT_FORMATS: [(&str, &str, &str, egui::Color32); 11] = [
+    ("PDF document (*.pdf)", "pdf", "PDF", egui::Color32::from_rgb(0xD9, 0x30, 0x25)),
+    ("Word document (*.docx)", "docx", "DOCX", egui::Color32::from_rgb(0x2B, 0x57, 0x9A)),
+    ("Word XML Document (*.xml)", "xml", "XML", egui::Color32::from_rgb(0x1F, 0x6F, 0xB2)),
+    ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003, "XML", egui::Color32::from_rgb(0x4A, 0x6F, 0x9C)),
+    ("OpenDocument Text (*.odt)", "odt", "ODT", egui::Color32::from_rgb(0x0E, 0x85, 0xCD)),
+    ("Rich Text Format (*.rtf)", "rtf", "RTF", egui::Color32::from_rgb(0x6D, 0x4C, 0x9F)),
+    ("Web page (*.html)", "html", "HTML", egui::Color32::from_rgb(0xE4, 0x4D, 0x26)),
+    ("Markdown (*.md)", "md", "MD", egui::Color32::from_rgb(0x34, 0x3A, 0x40)),
+    ("LaTeX (*.tex)", "tex", "TEX", egui::Color32::from_rgb(0x00, 0x80, 0x80)),
+    ("Plain text (*.txt)", "txt", "TXT", egui::Color32::from_rgb(0x6B, 0x72, 0x80)),
+    ("Page image (*.png)", "png", "PNG", egui::Color32::from_rgb(0x1A, 0x9E, 0x5A)),
+];
+
+/// Lusk Texte : one format, a button as wide as before with the file icon at its left.
+fn format_row(ui: &mut Ui, label: &str, tag: &str, colour: egui::Color32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(340.0, 40.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    if ui.is_rect_visible(rect) {
+        let st = crate::widgets::drawn_state(ui, &resp, true);
+        let p = ui.painter();
+        p.rect(rect, egui::CornerRadius::same(6), st.fill, st.stroke, egui::StrokeKind::Inside);
+        if resp.has_focus() {
+            let t = Tokens::get(ui.ctx());
+            p.rect_stroke(rect.expand(2.0), egui::CornerRadius::same(8), Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
+        }
+        let icon = Rect::from_min_size(pos2(rect.left() + 10.0, rect.center().y - 14.0), vec2(24.0, 28.0));
+        file_badge(p, icon, tag, colour);
+        p.text(pos2(icon.right() + 12.0, rect.center().y), egui::Align2::LEFT_CENTER, label, medium(13.5), st.text);
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Lusk Texte : a file icon, a white sheet with its corner folded down and the format's initials
+/// in white on a band of its colour across the sheet.
+fn file_badge(p: &egui::Painter, r: Rect, tag: &str, colour: egui::Color32) {
+    let fold = r.width() * 0.32;
+    let edge = egui::Color32::from_gray(150);
+    let sheet = vec![r.left_top(), pos2(r.right() - fold, r.top()), pos2(r.right(), r.top() + fold), r.right_bottom(), r.left_bottom()];
+    p.add(egui::Shape::convex_polygon(sheet, egui::Color32::WHITE, Stroke::new(1.0, edge)));
+    // The folded corner.
+    let corner = vec![pos2(r.right() - fold, r.top()), pos2(r.right() - fold, r.top() + fold), pos2(r.right(), r.top() + fold)];
+    p.add(egui::Shape::convex_polygon(corner, egui::Color32::from_gray(222), Stroke::new(1.0, edge)));
+    // The band, wider than the sheet as on the usual file icons, and its initials.
+    let band = Rect::from_min_max(pos2(r.left() - 3.0, r.top() + r.height() * 0.48), pos2(r.right() + 3.0, r.top() + r.height() * 0.48 + 11.0));
+    p.rect_filled(band, egui::CornerRadius::same(2), colour);
+    let size = if tag.len() > 3 { 7.0 } else { 8.0 };
+    p.text(band.center(), egui::Align2::CENTER_CENTER, tag, crate::theme::semibold(size), egui::Color32::WHITE);
 }
 
 /// Lusk Texte : une icône de 16 points, dans la couleur des icônes de l'interface.
@@ -377,6 +416,32 @@ pub(crate) fn paint_icon(ui: &mut Ui, icon: &str) {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
     icons::paint(ui.painter(), r, icon, t.icon, t.accent);
+}
+
+/// Lusk Texte : the page's Print button, a square tile in the accent with a large printer and
+/// "Print" under it (Word's Print page has the same big button). Lighter when hovered, dimmed
+/// while no printer is ready; Enter or Space press it when it has the keyboard focus.
+fn print_tile(ui: &mut Ui, enabled: bool) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let label = tl!("Print");
+    let (rect, resp) = ui.allocate_exact_size(vec2(112.0, 104.0), if enabled { Sense::click() } else { Sense::hover() });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    if ui.is_rect_visible(rect) {
+        let hover = ui.ctx().animate_bool_responsive(resp.id.with("hover"), enabled && resp.hovered());
+        let pressed = enabled && resp.is_pointer_button_down_on();
+        let base = if enabled { t.accent } else { t.accent.gamma_multiply(0.45) };
+        let fill = if pressed { base.lerp_to_gamma(egui::Color32::BLACK, 0.12) } else { base.lerp_to_gamma(egui::Color32::WHITE, 0.14 * hover) };
+        let painter = ui.painter();
+        painter.rect_filled(rect, egui::CornerRadius::same(12), fill);
+        if resp.has_focus() {
+            painter.rect_stroke(rect.expand(2.0), egui::CornerRadius::same(14), Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
+        }
+        let ink = t.on_accent;
+        let icon = Rect::from_center_size(pos2(rect.center().x, rect.top() + 42.0), vec2(46.0, 46.0));
+        icons::paint(painter, icon, "print", ink, ink);
+        painter.text(pos2(rect.center().x, rect.bottom() - 18.0), egui::Align2::CENTER_CENTER, label, medium(14.0), ink);
+    }
+    if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
 }
 
 /// Lusk Texte : l'intitulé d'un réglage précédé de son icône. Renvoie l'intitulé, pour y relier

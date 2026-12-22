@@ -48,6 +48,30 @@ pub(super) fn get(s: &str) -> Option<&'static str> {
         "Switch\nWindows" => "Changer de\nfenêtre",
         "Menu" => "Menu",
         "{name} options" => "Options de {name}",
+        // Récupération
+        "Recover documents" => "Récupérer des documents",
+        "Restore opens an unsaved copy. Your original file stays unchanged." => {
+            "Restaurer ouvre une copie non enregistrée. Votre fichier d’origine reste inchangé."
+        }
+        "Recovery copy" => "Copie de récupération",
+        "Untitled draft" => "Brouillon sans titre",
+        "Discard…" => "Supprimer…",
+        "Continue without restoring" => "Continuer sans restaurer",
+        "Recovery is disabled while this document has a password." => {
+            "La récupération est désactivée tant que ce document est protégé par un mot de passe."
+        }
+        "Local recovery is unavailable or still loading." => "La récupération locale est indisponible ou encore en chargement.",
+        "No recovery copies." => "Aucune copie de récupération.",
+        "Discard recovery copy" => "Supprimer la copie de récupération",
+        "Discard the recovery copy of {name}?" => "Supprimer la copie de récupération de « {name} » ?",
+        "This cannot be undone. Your original file stays unchanged." => "Cette action est définitive. Votre fichier d’origine reste inchangé.",
+        // Exporter
+        "Save a copy in another format." => "Enregistrez une copie dans un autre format.",
+        // Impression
+        "Scale to paper size" => "Ajuster au format du papier",
+        "No Scaling" => "Aucune mise à l’échelle",
+        "Auto orientation" => "Orientation automatique",
+        "Send the document straight to the system print dialog." => "Envoyez le document directement à la boîte de dialogue d’impression du système.",
         // Création et affichage
         "Page color" => "Couleur de page",
         "Reading Page Color" => "Couleur de la page de lecture",

@@ -207,8 +207,11 @@ fn recovery_page(app: &mut WordApp, ui: &mut Ui) {
             ui.end_row();
         }
         for doc in documents {
-            ui.label(&doc.name);
-            ui.label(&doc.saved_at);
+            // Lusk Texte : a draft never saved gets its name in the interface language, and the
+            // copy's time is local, as in the version history (not `2026-11-05T08:06:27Z`).
+            ui.label(if doc.name == "Untitled draft" { tl!("Untitled draft") } else { doc.name.as_str() });
+            let when = crate::local_time::utc_time(&doc.saved_at);
+            ui.label(if when.is_empty() { doc.saved_at.clone() } else { when });
             ui.add_enabled_ui(!busy, |ui| {
                 ui.horizontal(|ui| {
                     if ui.button(tl!("Restore")).clicked() {
@@ -927,7 +930,13 @@ fn export_page(app: &mut WordApp, ui: &mut Ui) {
         return;
     }
     heading(ui, "Export");
-    ui.label(tl!("Save a copy in another format. Printing goes through a PDF you can print from any viewer."));
+    // Lusk Texte : printing works straight from File › Print; the sentence about printing a PDF
+    // from a viewer only belongs where nothing prints.
+    ui.label(if app.services.print.is_some() || app.services.print_native.is_some() {
+        tl!("Save a copy in another format.")
+    } else {
+        tl!("Save a copy in another format. Printing goes through a PDF you can print from any viewer.")
+    });
     ui.add_space(12.0);
     crate::print_page::export_formats(app, ui);
 }

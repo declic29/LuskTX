@@ -1097,6 +1097,8 @@ fn discard_recovery_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bo
     let Dialog::DiscardRecovery { name, .. } = d else {
         return false;
     };
+    // Lusk Texte : a draft never saved is named in the interface language, as on the page.
+    let name = if name == "Untitled draft" { tl!("Untitled draft") } else { name.as_str() };
     ui.label(crate::i18n::fmt(tl!("Discard the recovery copy of {name}?"), &[("name", name)]));
     ui.label(tl!("This cannot be undone. Your original file stays unchanged."));
     let answer = ui

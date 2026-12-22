@@ -3199,7 +3199,7 @@ fn ui_print_honours_the_print_settings() {
 #[test]
 fn the_print_button_shows_only_with_a_print_hook() {
     use egui_kittest::kittest::Queryable;
-    const BLURB: &str = "Send the document straight to the system print dialog, or save a copy in another format below.";
+    const BLURB: &str = "Send the document straight to the system print dialog.";
     for hook in [false, true] {
         let printed = std::rc::Rc::new(std::cell::Cell::new(0));
         let mut a = app();
@@ -3224,7 +3224,9 @@ fn the_print_button_shows_only_with_a_print_hook() {
         }
         assert!(h.state().ui.backstage && h.state().ui.backstage_page == "print", "the Print page is open");
         assert_eq!(h.query_by_label(BLURB).is_some(), hook, "hook {hook}: the Print button's blurb");
-        assert!(h.query_by_label("PDF document (*.pdf)").is_some(), "hook {hook}: the page rendered its export choices");
+        // Lusk Texte : the export choices are on the Export page, and stay on the Print page only
+        // where nothing prints.
+        assert_eq!(h.query_by_label("PDF document (*.pdf)").is_some(), !hook, "hook {hook}: the page's export choices");
         if hook {
             // The page's own Print button (the backstage list has a Print entry too): the last.
             let buttons: Vec<_> = h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::Button).label("Print")).collect();
@@ -3243,7 +3245,7 @@ fn the_print_button_shows_only_with_a_print_hook() {
 fn the_print_button_leads_the_settings_and_is_the_primary_action() {
     use egui::accesskit::Role;
     use egui_kittest::kittest::{By, Queryable};
-    const BLURB: &str = "Send the document straight to the system print dialog, or save a copy in another format below.";
+    const BLURB: &str = "Send the document straight to the system print dialog.";
     let mut a = app();
     a.services.print = Some(Box::new(|_| Ok(())));
     a.run("file.print", json!({})).unwrap();
