@@ -148,10 +148,5 @@ et prépare la Release en brouillon, qu'on publie après l'avoir testée.
 Lusk Texte est un logiciel libre, sous licence [MIT](LICENSE-MIT) ou [Apache 2.0](LICENSE-APACHE),
 au choix. © 2026 Lusk, association loi 1901.
 
-Lusk Texte est dérivé de WordCraft, Copyright (c) 2026 ArtCraft Team and the WordCraft
-contributors, publié sous les mêmes licences. Les mentions obligatoires sont dans
-[NOTICE](NOTICE), et l'auteur, la source et la licence de chaque image, police et dictionnaire
-sont dans [ATTRIBUTION.md](ATTRIBUTION.md).
-
 Les modèles et documents d'exemple sont des textes originaux. Aucune icône ni image ne provient
 de Microsoft Office ou d'un autre logiciel commercial.
